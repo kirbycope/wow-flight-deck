@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: Flight Deck
+## Notes: A poker roguelike that deals itself in whenever you take a flight path.
+## Author: kirbycope
+## Version: @project-version@
+## SavedVariables: FlightDeckDB
+## IconTexture: Interface\Icons\Ability_Mount_Gryphon_01
+## X-License: MIT
+
+Logic.lua
+Trinkets.lua
+Anim.lua
+Fire.lua
+UI.lua
+Core.lua
