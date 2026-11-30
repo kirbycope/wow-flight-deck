@@ -529,6 +529,14 @@ do
 		end
 	end)
 
+	test("the TOC carries the CurseForge project ID the packager uploads to", function()
+		local id
+		for line in io.lines("FlightDeck/FlightDeck.toc") do
+			id = id or line:match("^## X%-Curse%-Project%-ID: (%d+)$")
+		end
+		eq(id, "1842458")
+	end)
+
 	test("the suit textures exist", function()
 		for _, s in ipairs({ "spade", "heart", "club", "diamond", "flame", "glow" }) do
 			local f = io.open("FlightDeck/Media/" .. s .. ".tga", "rb")

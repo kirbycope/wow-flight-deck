@@ -6,6 +6,7 @@
 ## SavedVariables: FlightDeckDB
 ## IconTexture: Interface\Icons\Ability_Mount_Gryphon_01
 ## X-License: MIT
+## X-Curse-Project-ID: 1842458
 
 Logic.lua
 Trinkets.lua
