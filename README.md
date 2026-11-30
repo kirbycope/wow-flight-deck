@@ -174,14 +174,11 @@ The addon sits one folder down, in `FlightDeck/`, so `.pkgmeta` packages the rep
 and moves that folder's files up to the top of it. The zip holds one `FlightDeck/` folder with the toc,
 the Lua, `Media/`, README, LICENSE and CREDITS, and leaves out `tests/` and `tools/`.
 
-The same run uploads to CurseForge once two things are set up:
-
-1. The project's ID in `FlightDeck/FlightDeck.toc` as `## X-Curse-Project-ID: <id>` (shown on the
-   project's page on CurseForge, under About Project).
-2. A CurseForge API token (CurseForge account settings, API Tokens) saved as the repository secret
-   `CF_API_KEY`: `gh secret set CF_API_KEY -R kirbycope/wow-flight-deck`.
-
-Without them the release still goes to GitHub and the CurseForge step is skipped.
+The same run uploads to [CurseForge](https://www.curseforge.com/) as project 1842458, the
+`## X-Curse-Project-ID` line in `FlightDeck/FlightDeck.toc`. That needs a CurseForge API token
+(CurseForge account settings, API Tokens) saved as the repository secret `CF_API_KEY`:
+`gh secret set CF_API_KEY -R kirbycope/wow-flight-deck`. Without the secret the release still goes to
+GitHub and the CurseForge step is skipped.
 
 ## Licence
 
