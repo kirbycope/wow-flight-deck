@@ -2,7 +2,7 @@
 
     ../.venv/bin/python3 tools/build_web.py --serve &              # or test the live site:
     ../.venv/bin/python3 tools/web_smoke_test.py --url http://localhost:8000/
-    ../.venv/bin/python3 tools/web_smoke_test.py --url https://kirbycope.github.io/wow-flight-deck/
+    ../.venv/bin/python3 tools/web_smoke_test.py --url https://timothycope.com/wow-flight-deck/
 
 It waits for the deck to open on takeoff, hovers a card for its tooltip, picks two cards and plays
 them, jumps to the shop scenario and buys a trinket, hovers the trinket for its tooltip, and closes

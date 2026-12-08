@@ -167,7 +167,7 @@ CI runs them on every push and pull request (`.github/workflows/tests.yml`).
 
 ## Play it in a browser
 
-**<https://kirbycope.github.io/wow-flight-deck/>** runs the addon without the game. The page loads
+**<https://timothycope.com/wow-flight-deck/>** runs the addon without the game. The page loads
 the addon's own Lua files, unchanged, into the WoW API stub the tests use, and runs them in
 [wasmoon](https://github.com/ceifa/wasmoon), which is Lua 5.4 compiled to WebAssembly. It steps the
 stub's clock once per animation frame and draws the window from the frame tree, so every animation,
