@@ -22,6 +22,9 @@ cards from a 52-card deck.
   flat +Mult ones before the xMult ones. Shift-click a trinket to sell it for half its price.
 - A **Tome** raises one poker hand a level. Hover **Hand levels** to see every hand's
   current base.
+- **Options**, beside Hand levels, works in a leg and in the shop. It opens the Card Backs board,
+  and **New Run** starts over after asking once. The furthest ante the abandoned run reached still
+  counts toward unlocking card backs.
 - Every **Storm Front** brings a storm. Some ground a suit or the face cards: those cards still
   make the hand but score nothing. Headwind costs a hand, and Downdraft takes away your discards.
 
@@ -68,7 +71,8 @@ boards with a gilt edge, so nothing but the shop competes with the SHOP sign.
 
 ## Card backs
 
-Click the deck, or type `/flightdeck backs`, to choose the design on your card backs. Each is a
+Click the deck, open **Options** and pick **Card Backs** (the way in from the shop, where the
+deck is covered), or type `/flightdeck backs` to choose the design on your card backs. Each is a
 flight master's mount: its crest in a gilt medallion, over its own pattern, in a gilt frame. The
 design is yours to pick, but **the colour always shows the leg**: sky blue for a Low Glide, dusk
 violet for a High Pass, crimson for a Storm Front. So the deck tells you how hard the leg is at a
@@ -82,7 +86,8 @@ glance, whichever design is on it.
 | Night Owl | Reaching ante 6 |
 | Black Dragonflight | Winning a run |
 
-A design unlocks the moment the run reaches its ante, and the shop says so. The choice is saved with
+A design unlocks the moment the run reaches its ante, and the shop says so. Abandoning a run
+with New Run keeps that ante, so the design stays open. The choice is saved with
 the rest of `FlightDeckDB`.
 
 ## Animation
@@ -235,6 +240,7 @@ client keeps `FlightDeckDB`.
 | `play-storm` | A Storm Front leg with three trinkets |
 | `play-high` | A High Pass leg, so the deck is violet, with the Wind Rider back |
 | `cash-out` | A Low Glide just cleared, with the Cash Out board up |
+| `options` | The Options board open in the shop |
 | `backs` | The Card Backs board: three designs open, the Bat Rider in use |
 | `end-won` | All eight antes cleared |
 | `end-lost` | Grounded on a Storm Front |
@@ -258,7 +264,7 @@ To run the page locally:
 | `web/frames.lua` | Extends the stub to record anchors, colours, fonts, layers, backdrops and the tooltip, and serialises the window as JSON |
 | `web/render.js` | Lays the JSON out the way the client resolves anchors, and draws it in frame-level and draw-layer order |
 | `tools/build_web.py` | Builds `_site/`: the page, the Lua under `lua/`, and the TGAs converted to PNG under `media/` |
-| `tools/web_smoke_test.py` | Opens the deck, hovers, plays a hand, opens the Card Backs board, cashes out a leg, buys a trinket and closes the window with real input, and checks each step |
+| `tools/web_smoke_test.py` | Opens the deck, hovers, plays a hand, opens the Card Backs board, cashes out a leg, opens Options in the shop, buys a trinket and closes the window with real input, and checks each step |
 
 `.github/workflows/pages.yml` runs the tests, builds the site, plays it with the smoke test, and
 deploys it on every push to `main`.
@@ -300,7 +306,7 @@ with a changelog built from the commits.
 
 The addon sits one folder down, in `FlightDeck/`, so `.pkgmeta` packages the repository as `FlightDeck`
 and moves that folder's files up to the top of it. The zip holds one `FlightDeck/` folder with the toc,
-the Lua, `Media/`, README, LICENSE and CREDITS, and leaves out `tests/` and `tools/`.
+the Lua, `Media/`, README, LICENSE and CREDITS, and leaves out `tests/`, `tools/` and the browser demo in `web/`.
 
 The same run uploads to [CurseForge](https://www.curseforge.com/) as project 1842458, the
 `## X-Curse-Project-ID` line in `FlightDeck/FlightDeck.toc`. That needs a CurseForge API token

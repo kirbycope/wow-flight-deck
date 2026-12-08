@@ -131,6 +131,20 @@ add("backs", "Card backs: three unlocked, Bat Rider in use", function(ns, wow)
 	wow.runTimers()
 end)
 
+add("options", "Options: open in the shop", function(ns, wow)
+	local r = ns.Core.GetRun()
+	r.silver = 9
+	open(ns, wow)
+	r.round.target = 1
+	ns.UI.CardFrame(r.round.hand[1]):Click()
+	FlightDeckFrame.playButton:Click()
+	wow.runTimers()
+	FlightDeckFrame.cashOut.button:Click()
+	wow.runTimers()
+	ns.UI.OpenOptions()
+	wow.runTimers()
+end)
+
 add("play-high", "Table: a High Pass leg with the Wind Rider back", function(ns, wow)
 	local L = ns.Logic
 	local r = ns.Core.GetRun()

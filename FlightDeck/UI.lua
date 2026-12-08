@@ -51,7 +51,8 @@ local LAMP_OFF = { 0.3, 0.18, 0.08 }
 
 local frame
 local busy = false
-local choosing = false -- the Card Backs board is open; it holds `busy` while it is
+local choosing = false
+local optionsOpen = false -- the Card Backs board is open; it holds `busy` while it is
 local selected = {}   -- [card] = true
 local cardFrames = {} -- [card] = frame
 local pool = {}
@@ -732,8 +733,16 @@ end
 ---------------------------------------------------------------------------------------------------
 -- Busy bookkeeping
 
+-- Every change of `busy` goes through here, so the Options button greys out while the table is
+-- tied up (an animation, the cash-out, an open board) and lights again when it is free.
+local function setBusy(v)
+	busy = v
+	local r = frame and frame.optionsButton and run()
+	if r then frame.optionsButton:SetEnabled(not v and (r.phase == "play" or r.phase == "shop")) end
+end
+
 local function finish()
-	busy = false
+	setBusy(false)
 	if frame then UI.Refresh() end
 end
 
@@ -845,7 +854,7 @@ function UI.Play()
 	frame.cashTarget = target
 	frame.cashStorm = stormBefore
 	selected = {}
-	busy = true
+	setBusy(true)
 	UI.Message("")
 	UI.RefreshButtons()
 	local f = frame
@@ -1078,7 +1087,7 @@ function UI.Discard()
 		return
 	end
 	selected = {}
-	busy = true
+	setBusy(true)
 	UI.Message("")
 	UI.RefreshButtons()
 	frame.discardsText:SetText(r.round.discards)
@@ -1140,7 +1149,7 @@ function UI.Buy(i)
 		warn(err)
 		return
 	end
-	busy = true
+	setBusy(true)
 	UI.Message("")
 	sound("LOOT_WINDOW_COIN_SOUND")
 	local ix, iy = (i - 1) * (ITEM_W + ITEM_GAP) + 8 + ITEM_W / 2, ITEM_Y - 30
@@ -1170,7 +1179,7 @@ function UI.Reroll()
 		warn(err)
 		return
 	end
-	busy = true
+	setBusy(true)
 	sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
 	RefreshPanels(run())
 	for k, item in ipairs(frame.shop.items) do
@@ -1185,7 +1194,7 @@ function UI.NextLeg()
 	local r = run()
 	if not L.LeaveShop(r) then return end
 	selected = {}
-	busy = true
+	setBusy(true)
 	UI.Message("")
 	ReleaseAll()
 	RefreshPanels(r)
@@ -1222,7 +1231,7 @@ local function OnTrinketClick(self)
 	local r = run()
 	if not L.Sell(r, self.index) then return end
 	GameTooltip:Hide()
-	busy = true
+	setBusy(true)
 	sound("LOOT_WINDOW_COIN_SOUND")
 	UI.Message("Sold " .. (def and def.name or "trinket") .. " for " .. value .. " silver.", 0.8, 0.8, 0.8)
 	local x, y = slotCentre(self.index)
@@ -1241,11 +1250,13 @@ function UI.NewRun()
 	ReleaseAll()
 	ns.Core.NewRun()
 	selected = {}
-	busy = false
+	setBusy(false)
 	choosing = false
+	optionsOpen = false
 	cashing = false
 	if not frame then return end
 	frame.backsPanel:Hide()
+	frame.options:Hide()
 	frame.cashOut:Hide()
 	frame.playedLabel:Hide()
 	frame.bannerBoard:Hide()
@@ -1387,10 +1398,15 @@ local function BuildLeft(f)
 	f.nextTarget = text(left, "GameFontHighlight")
 	f.nextTarget:SetPoint("TOPLEFT", f.nextText, "BOTTOMLEFT", 0, -6)
 
+	local half = (LEFT_W - 32 - 6) / 2
 	local levels = CreateFrame("Button", nil, left, "UIPanelButtonTemplate")
-	levels:SetSize(LEFT_W - 32, 22)
+	levels:SetSize(half, 22)
 	levels:SetPoint("BOTTOMLEFT", 10, 10)
 	levels:SetText("Hand levels")
+	f.levelsButton = levels
+	f.optionsButton = button(left, "Options", half, function() UI.OpenOptions() end)
+	f.optionsButton:SetHeight(22)
+	f.optionsButton:SetPoint("LEFT", levels, "RIGHT", 6, 0)
 	levels:SetScript("OnEnter", function(self)
 		local r = run()
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1753,11 +1769,79 @@ local function BuildBacks(f)
 	p:Hide()
 end
 
+-- Options: the way to the card backs and to a new run from anywhere in a run, the shop included.
+-- New Run asks once more before it throws the run away.
+local function BuildOptions(f)
+	local o = board(f.table, 300, 180, "Options", { 0.30, 0.17, 0.07 })
+	o:SetPoint("TOP", f.table, "TOP", 0, -60)
+	o:SetFrameLevel(f.table:GetFrameLevel() + 34)
+	f.options = o
+
+	o.backs = button(o, "Card Backs", 220, function()
+		UI.CloseOptions()
+		UI.OpenBacks()
+	end)
+	o.backs:SetPoint("TOP", 0, -56)
+	o.newRun = button(o, "New Run", 220, function() UI.ConfirmNewRun(true) end)
+	o.newRun:SetPoint("TOP", o.backs, "BOTTOM", 0, -12)
+	o.resume = button(o, "Resume", 220, function() UI.CloseOptions() end)
+	o.resume:SetPoint("TOP", o.newRun, "BOTTOM", 0, -12)
+
+	o.ask = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	o.ask:SetPoint("TOP", 0, -56)
+	o.ask:SetWidth(260)
+	o.ask:SetText("Abandon this run and deal a new one?")
+	o.ask2 = o:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	o.ask2:SetPoint("TOP", o.ask, "BOTTOM", 0, -6)
+	o.ask2:SetWidth(260)
+	o.ask2:SetText("The furthest ante it reached still counts toward card backs.")
+	o.yes = button(o, "Start over", 120, function()
+		UI.CloseOptions()
+		UI.NewRun()
+	end)
+	o.yes:SetPoint("BOTTOMRIGHT", o, "BOTTOM", -4, 20)
+	o.no = button(o, "Keep flying", 120, function() UI.ConfirmNewRun(false) end)
+	o.no:SetPoint("BOTTOMLEFT", o, "BOTTOM", 4, 20)
+	o:Hide()
+end
+
+function UI.ConfirmNewRun(asking)
+	local o = frame and frame.options
+	if not o then return end
+	for _, w in ipairs({ o.backs, o.newRun, o.resume }) do w:SetShown(not asking) end
+	for _, w in ipairs({ o.ask, o.ask2, o.yes, o.no }) do w:SetShown(asking) end
+end
+
+-- Opens Options. Like the Card Backs board it holds `busy`, so the table underneath ignores clicks.
+function UI.OpenOptions()
+	if not frame or busy then return end
+	local phase = run().phase
+	if phase ~= "play" and phase ~= "shop" then return end
+	optionsOpen = true
+	setBusy(true)
+	GameTooltip:Hide()
+	UI.ConfirmNewRun(false)
+	frame.options:Show()
+	UI.RefreshButtons()
+end
+
+function UI.CloseOptions()
+	if not optionsOpen then return end
+	optionsOpen = false
+	setBusy(false)
+	frame.options:Hide()
+	UI.Refresh()
+end
+
+function UI.IsOptionsOpen()
+	return optionsOpen
+end
+
 -- Opens the board. It holds `busy` while open, so nothing on the table underneath takes a click.
 function UI.OpenBacks()
 	if not frame or busy then return end
 	choosing = true
-	busy = true
+	setBusy(true)
 	GameTooltip:Hide()
 	RefreshBacks()
 	frame.backsPanel:Show()
@@ -1767,7 +1851,7 @@ end
 function UI.CloseBacks()
 	if not choosing then return end
 	choosing = false
-	busy = false
+	setBusy(false)
 	frame.backsPanel:Hide()
 	UI.Refresh()
 end
@@ -1871,10 +1955,14 @@ function UI.Create()
 	BuildEnd(f)
 	BuildCashOut(f)
 	BuildBacks(f)
+	BuildOptions(f)
 	BuildFx(f)
 
 	f:SetScript("OnShow", function() UI.Refresh() end)
-	f:SetScript("OnHide", function() UI.CloseBacks() end)
+	f:SetScript("OnHide", function()
+		UI.CloseBacks()
+		UI.CloseOptions()
+	end)
 	tinsert(UISpecialFrames, "FlightDeckFrame") -- Escape closes it
 	return f
 end
@@ -1977,7 +2065,7 @@ local function RefreshHand(r)
 		if not cardFrames[card] then missing = missing + 1 end
 	end
 	if missing > 0 then
-		busy = true
+		setBusy(true)
 		A.After(DealNew(0.1), finish)
 	else
 		SetDeckCount(#r.round.pile)
@@ -2003,6 +2091,7 @@ function UI.RefreshButtons()
 	f.discardButton:SetEnabled(playing and n > 0 and r.round.discards > 0)
 	f.sortRank:SetEnabled(playing)
 	f.sortSuit:SetEnabled(playing)
+	f.optionsButton:SetEnabled(not busy and (r.phase == "play" or r.phase == "shop"))
 end
 
 local function RefreshShop(r)
