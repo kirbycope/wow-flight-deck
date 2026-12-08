@@ -9,3 +9,4 @@ move-folders:
 ignore:
   - tests
   - tools
+  - web

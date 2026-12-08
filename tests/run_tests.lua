@@ -858,6 +858,73 @@ do
 		truthy(not ns.UI.IsChoosingBack() and not ns.UI.IsBusy(), "closing the window closes the board")
 	end)
 
+	test("Options reaches the card backs and a new run, in a leg and in the shop", function()
+		local ns = loadAddon()
+		SlashCmdList.FLIGHTDECK("")
+		wow.runTimers()
+		local f = FlightDeckFrame
+		local run = ns.Core.GetRun()
+		local o = f.options
+
+		truthy(f.optionsButton:IsShown() and f.optionsButton:IsEnabled(), "Options sits beside Hand levels in a leg")
+		click(ns, run, 1)
+		f.optionsButton:Click()
+		truthy(o:IsShown() and ns.UI.IsBusy(), "it opens over the table and holds it")
+		truthy(o.backs:IsShown() and o.newRun:IsShown() and o.resume:IsShown() and not o.yes:IsShown())
+		o.resume:Click()
+		truthy(not o:IsShown() and not ns.UI.IsBusy(), "Resume closes it")
+		truthy(f.playButton:IsEnabled(), "the picked card is still picked, so Play Hand is ready")
+
+		f.optionsButton:Click()
+		o.backs:Click()
+		truthy(not o:IsShown() and f.backsPanel:IsShown(), "Card Backs swaps Options for the Card Backs board")
+		f.backsPanel.done:Click()
+		truthy(not ns.UI.IsBusy())
+
+		-- New Run asks first, and Keep flying backs out.
+		f.optionsButton:Click()
+		o.newRun:Click()
+		truthy(o.yes:IsShown() and o.no:IsShown() and not o.backs:IsShown(), "New Run asks before it acts")
+		eq(ns.Core.GetRun(), run, "asking changes nothing")
+		o.no:Click()
+		truthy(o.backs:IsShown() and not o.yes:IsShown(), "Keep flying goes back to the menu")
+		o.resume:Click()
+
+		-- In the shop the deck is covered, so Options is the way in.
+		run.ante = 4
+		run.round.target = 1
+		f.playButton:Click() -- card 1 is still picked from before
+		wow.runTimers()
+		truthy(not f.optionsButton:IsEnabled(), "Options waits while the cash-out is up")
+		f.cashOut.button:Click()
+		wow.runTimers()
+		eq(run.phase, "shop")
+		truthy(f.optionsButton:IsEnabled(), "Options works in the shop")
+		f.optionsButton:Click()
+		o.backs:Click()
+		truthy(f.backsPanel:IsShown(), "the Card Backs board opens over the shop")
+		f.backsPanel.items[3]:Click() -- the Bat Rider, open because this run reached ante 4
+		eq(ns.Core.GetCardBack(), "bat")
+		f.backsPanel.done:Click()
+		truthy(f.shop:IsShown() and not ns.UI.IsBusy(), "closing it leaves the shop as it was")
+
+		-- Starting over keeps the ante the abandoned run reached, so the Bat Rider stays open.
+		f.optionsButton:Click()
+		o.newRun:Click()
+		o.yes:Click()
+		wow.runTimers()
+		local fresh = ns.Core.GetRun()
+		truthy(fresh ~= run and fresh.phase == "play" and fresh.ante == 1, "Start over deals a new run")
+		truthy(not o:IsShown() and not f.shop:IsShown() and not ns.UI.IsBusy())
+		eq(ns.UI.CardCount(), 8, "a fresh hand is dealt")
+		eq(ns.Core.GetStats().bestAnte, 4, "the abandoned run's ante is banked")
+		truthy(ns.CardBacks.Unlocked(ns.CardBacks.BY_ID.bat, ns.Core.GetStats(), fresh), "so its card back stays open")
+
+		f.optionsButton:Click()
+		ns.UI.Hide()
+		truthy(not ns.UI.IsOptionsOpen() and not ns.UI.IsBusy(), "closing the window closes Options")
+	end)
+
 	for _, speed in ipairs({ "fast", "instant" }) do
 		test("a whole leg plays through at " .. speed .. " speed", function()
 			local ns = loadAddon()

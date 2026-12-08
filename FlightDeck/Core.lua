@@ -30,7 +30,16 @@ function Core.GetStats()
 	return db.stats
 end
 
+-- The furthest ante and best hand count whether a run ends or is abandoned, so starting over never
+-- locks away a card back the old run had reached. Wins only count at the end (L.onRunEnd).
+local function bankProgress(run)
+	local s = db.stats
+	if run.ante > s.bestAnte then s.bestAnte = run.ante end
+	if (run.bestHand or 0) > s.bestHand then s.bestHand = run.bestHand end
+end
+
 function Core.NewRun()
+	if L.IsValidRun(db.run) then bankProgress(db.run) end
 	db.run = L.NewRun()
 	db.stats.runs = db.stats.runs + 1
 	return db.run
@@ -60,10 +69,8 @@ function Core.GetPosition()
 end
 
 L.onRunEnd = function(run, won)
-	local s = db.stats
-	if won then s.wins = s.wins + 1 end
-	if run.ante > s.bestAnte then s.bestAnte = run.ante end
-	if run.bestHand > s.bestHand then s.bestHand = run.bestHand end
+	if won then db.stats.wins = db.stats.wins + 1 end
+	bankProgress(run)
 end
 
 ---------------------------------------------------------------------------------------------------

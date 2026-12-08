@@ -145,6 +145,16 @@ def main():
         click(cash["id"])
         settle()
         check(text_of(lambda r: r.get("text") == "SHOP") is not None, "cashing out opens the shop")
+        options = button("Options")
+        check(options is not None and options.get("enabled"), "Options is offered in the shop")
+        click(options["id"])
+        settle()
+        click(button("Card Backs")["id"])
+        settle()
+        check(text_of(lambda r: r.get("text") == "Card Backs" and r.get("kind") == "FontString") is not None,
+              "Options opens the Card Backs board from the shop")
+        click(button("Done")["id"])
+        settle()
 
         # The shop.
         page.select_option("#scenario", "shop")
