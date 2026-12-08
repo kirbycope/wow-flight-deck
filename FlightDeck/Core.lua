@@ -8,7 +8,7 @@ local Core = {}
 ns.Core = Core
 
 local PREFIX = "|cff4fc3f7Flight Deck|r: "
-local DEFAULT_SETTINGS = { autoOpen = true, autoClose = true, speed = "normal" }
+local DEFAULT_SETTINGS = { autoOpen = true, autoClose = true, speed = "normal", cardBack = "gryphon" }
 local SPEEDS = { normal = 1, fast = 0.5, instant = 0 }
 local DEFAULT_STATS = { runs = 0, wins = 0, bestAnte = 0, bestHand = 0, flights = 0 }
 
@@ -47,6 +47,14 @@ function Core.SavePosition(point, relPoint, x, y)
 	db.position = { point = point, relPoint = relPoint, x = x, y = y }
 end
 
+function Core.GetCardBack()
+	return db and db.settings.cardBack
+end
+
+function Core.SetCardBack(id)
+	db.settings.cardBack = id
+end
+
 function Core.GetPosition()
 	return db and db.position
 end
@@ -67,9 +75,9 @@ function Core.OnTakeoff()
 	local r = Core.GetRun()
 	UI.Show()
 	if r.phase == "won" or r.phase == "lost" then
-		say("Wheels up. Last run is over; press New run to deal again.")
+		say("Taking wing. Last run is over; press New run to deal again.")
 	else
-		say("Wheels up. Ante " .. r.ante .. ", " .. L.LegName(r) .. ".")
+		say("Taking wing. Ante " .. r.ante .. ", " .. L.LegName(r) .. ".")
 	end
 end
 
@@ -154,6 +162,9 @@ SlashCmdList.FLIGHTDECK = function(msg)
 			A.speed = SPEEDS[which]
 		end
 		say("Animation speed " .. db.settings.speed .. " (normal, fast or instant)")
+	elseif cmd == "backs" then
+		UI.Show()
+		UI.OpenBacks()
 	elseif cmd == "reset" then
 		db.position = nil
 		if FlightDeckFrame then
@@ -171,6 +182,7 @@ SlashCmdList.FLIGHTDECK = function(msg)
 		say("/flightdeck auto  open on takeoff (" .. onOff(db.settings.autoOpen) .. ")")
 		say("/flightdeck land  close on landing (" .. onOff(db.settings.autoClose) .. ")")
 		say("/flightdeck speed normal|fast|instant  animation speed (" .. db.settings.speed .. ")")
+		say("/flightdeck backs  choose a card back")
 		say("/flightdeck stats  lifetime numbers")
 		say("/flightdeck reset  recentre the window")
 	end

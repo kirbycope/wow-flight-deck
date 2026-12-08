@@ -6,7 +6,7 @@ next flight, after a logout, or after a `/reload`.
 
 ## Playing
 
-Each run is eight **antes** of three **legs**: a Short Hop, a Long Haul and a Storm Front. Every
+Each run is eight **antes** of three **legs**: a Low Glide, a High Pass and a Storm Front. Every
 leg sets a target score. You get four hands and three discards to reach it, and a hand of eight
 cards from a 52-card deck.
 
@@ -15,12 +15,12 @@ cards from a 52-card deck.
   toward the hand adds its own chips (2 to 10 face value, 10 for a face card, 11 for an Ace).
   Kickers outside the hand add nothing.
 - Clearing a leg pays silver: 3, 4 or 5 for the leg, plus 1 per unused hand, plus 1 interest for
-  every 5 silver you already hold (up to 5).
-- Between legs a **layover shop** sells two trinkets and a Flight Manual. Rerolling costs 5 silver
+  every 5 silver you already hold (up to 5). Press **Cash out** to collect it.
+- Between legs you stop at a **roost**, whose shop sells two trinkets and a Tome. Rerolling costs 5 silver
   and goes up by 1 each time.
 - **Trinkets** are passive bonuses, and you can hold five. They fire in slot order, so put the
   flat +Mult ones before the xMult ones. Shift-click a trinket to sell it for half its price.
-- A **Flight Manual** raises one poker hand a level. Hover **Hand levels** to see every hand's
+- A **Tome** raises one poker hand a level. Hover **Hand levels** to see every hand's
   current base.
 - Every **Storm Front** brings a storm. Some ground a suit or the face cards: those cards still
   make the hand but score nothing. Headwind costs a hand, and Downdraft takes away your discards.
@@ -37,11 +37,53 @@ cards from a 52-card deck.
 | Pair | 10 x 2 | +15 / +1 |
 | High Card | 5 x 1 | +10 / +1 |
 
-Targets are 300, 800, 2000, 5000, 11000, 20000, 35000 and 50000 for the Short Hop of each ante, x1.5
-for the Long Haul and x2 for the Storm Front. A-2-3-4-5 counts as a straight, and a run that wraps
+Targets are 300, 800, 2000, 5000, 11000, 20000, 35000 and 50000 for the Low Glide of each ante, x1.5
+for the High Pass and x2 for the Storm Front. A-2-3-4-5 counts as a straight, and a run that wraps
 past the Ace does not.
 
 There are 18 trinkets, listed in [FlightDeck/Trinkets.lua](FlightDeck/Trinkets.lua).
+
+## The look
+
+Each screen has its own layout, built for what it has to say.
+
+- **In a leg,** the left panel is the leg's card. A bar in the leg's colour (blue, violet or
+  crimson, the same as the deck) names it, beside a token with its crest or its storm. A plate
+  under it reads "Score at least" with the target and what the leg pays. Below that are the leg
+  score; the hand you have picked over a blue Chips block and a red Mult block; your hands and
+  discards; your silver; and the ante and leg you are on.
+- **Clearing a leg** brings up the **Cash Out** board: the leg you beat and what it paid, your
+  unused hands, and interest, each with its silver. The silver is not yours until you press
+  **Cash out**, which counts it into your purse and opens the shop.
+- **The shop** is the one screen with a marquee. A **SHOP** sign ringed with lamps hangs at the
+  top of the left panel, over "Stock up before you fly!" and the next leg and its target. The
+  items stand on the shop's boards, each with its price on a tab above it.
+- **A run's end** washes the window red for "Grounded" or gold for "Journey's End". A board on top
+  lists your best hand, your most played hand, the cards you played and discarded, the items you
+  bought, the times you rerolled, and the ante and legs you reached. It also shows the leg or storm
+  that grounded you, or the last one you landed after.
+
+Banners on the table ("Leg cleared", the storm warnings) and the Card Backs board are plain dark
+boards with a gilt edge, so nothing but the shop competes with the SHOP sign.
+
+## Card backs
+
+Click the deck, or type `/flightdeck backs`, to choose the design on your card backs. Each is a
+flight master's mount: its crest in a gilt medallion, over its own pattern, in a gilt frame. The
+design is yours to pick, but **the colour always shows the leg**: sky blue for a Low Glide, dusk
+violet for a High Pass, crimson for a Storm Front. So the deck tells you how hard the leg is at a
+glance, whichever design is on it.
+
+| Design | Unlocked by |
+| --- | --- |
+| Gryphon Roost | Yours from the start |
+| Wind Rider | Reaching ante 2 |
+| Bat Rider | Reaching ante 4 |
+| Night Owl | Reaching ante 6 |
+| Black Dragonflight | Winning a run |
+
+A design unlocks the moment the run reaches its ante, and the shop says so. The choice is saved with
+the rest of `FlightDeckDB`.
 
 ## Animation
 
@@ -58,8 +100,11 @@ The table moves like a card table:
   card shakes. Each trinket that fires bounces in its slot and shows "+3 Mult", "+40 Chips" or
   "x2 Mult". The Chips x Mult readout on the left updates on every beat. The total pops up, the
   score counts up to it, and the played cards are swept away.
-- **Between legs.** A banner marks a cleared leg and the silver counts up. The shop's items slide
-  in, and a bought trinket flies into its slot in the bag. A Flight Manual flies to the
+- **Between legs.** The cards go back to the deck and the Cash Out board springs up. Pressing it
+  counts the silver into your purse and the board fades. Then the SHOP sign drops in and its lamps
+  light one by one before they chase. The shop's boards fade in over the felt and its items slide
+  in, and a bought trinket flies into its slot in the bag. The lamps chase again on every buy and
+  reroll. A Tome flies to the
   **Hand levels** button. Taking off for the next leg shows its name, or the storm and what it
   does, before the deal.
 - **Fire.** When the running Chips x Mult reaches the leg's target, the readout catches fire,
@@ -76,8 +121,8 @@ The table moves like a card table:
   When the total lands, a burst of the same fire flares under it and the card table shakes, harder
   the hotter the hand. The flames are particles: soft tongues drawn with additive blending that
   rise, sway and cool from yellow to red, with embers above and a glow and scorch below.
-- **Endings.** A lost hand drops off the table under a "Grounded" banner. A won run lands under
-  "Smooth landing!"
+- **Endings.** A lost hand drops off the table, then the red wash and the run's stats board fade
+  in. A won run fades in the gold wash and its board.
 
 Clicks are ignored while cards are moving. `/flightdeck speed fast` halves every animation, and
 `/flightdeck speed instant` turns them off.
@@ -91,6 +136,7 @@ Clicks are ignored while cards are moving. `/flightdeck speed fast` halves every
 | `/flightdeck auto` | Turn opening on takeoff on or off |
 | `/flightdeck land` | Turn closing on landing on or off |
 | `/flightdeck speed normal\|fast\|instant` | How fast the cards move |
+| `/flightdeck backs` | Choose a card back (clicking the deck does the same) |
 | `/flightdeck stats` | Flights, runs, wins, best ante, best hand |
 | `/flightdeck reset` | Put the window back in the middle of the screen |
 
@@ -127,11 +173,12 @@ opens the deck. `PLAYER_CONTROL_GAINED` checks again for the landing. `PLAYER_EN
 | --- | --- |
 | `FlightDeck/Logic.lua` | The rules: deck, hand evaluation, scoring, legs, shop. No WoW API, so it runs in plain Lua 5.1 |
 | `FlightDeck/Trinkets.lua` | Trinket definitions |
+| `FlightDeck/CardBacks.lua` | Card back designs, the leg colours and what unlocks each design |
 | `FlightDeck/Anim.lua` | The tween engine: one driver frame whose OnUpdate runs only while something moves |
 | `FlightDeck/Fire.lua` | The fire: a particle emitter with its own frame, shown only while it burns |
 | `FlightDeck/UI.lua` | The window. Each card on the table has its own frame, bound to that card |
 | `FlightDeck/Core.lua` | Flight events, SavedVariables (`FlightDeckDB`), slash command |
-| `FlightDeck/Media/` | Suit icons (`tools/make_suits.py`), flame and glow particles (`tools/make_fire.py`) |
+| `FlightDeck/Media/` | Suit icons (`tools/make_suits.py`), flame and glow particles (`tools/make_fire.py`), card back layers: frame, patterns and medallion (`tools/make_backs.py`) |
 | `tests/` | The test suite and a stub of the WoW API |
 | `web/` | The browser demo: the page, the renderer and the Lua bridge (see below) |
 | `tools/screenshot.py`, `tools/screenshot/` | Draws the window to a PNG without the game (see below) |
@@ -180,12 +227,17 @@ client keeps `FlightDeckDB`.
 
 | Scenario | Shows |
 | --- | --- |
-| `shop` | The first layover: an empty trinket bag, two trinkets and a Flight Manual, 9 silver |
+| `shop` | The first roost: an empty trinket bag, two trinkets and a Tome, 9 silver |
 | `shop-busy` | Ante 4: three trinkets held, one item sold, one too dear, the reroll priced up |
 | `shop-rich` | 40 silver to spend, for buying and rerolling freely |
 | `play` | A hand on the table with two cards picked |
 | `play-fire` | Five cards picked against a target of 6, so playing them burns blue |
 | `play-storm` | A Storm Front leg with three trinkets |
+| `play-high` | A High Pass leg, so the deck is violet, with the Wind Rider back |
+| `cash-out` | A Low Glide just cleared, with the Cash Out board up |
+| `backs` | The Card Backs board: three designs open, the Bat Rider in use |
+| `end-won` | All eight antes cleared |
+| `end-lost` | Grounded on a Storm Front |
 
 To add one, call `add("name", "Title", function(ns, wow) ... end)` in `web/scenarios.lua`. It gets
 the freshly loaded addon and the stub, can change the run however it likes, and must leave the
@@ -206,7 +258,7 @@ To run the page locally:
 | `web/frames.lua` | Extends the stub to record anchors, colours, fonts, layers, backdrops and the tooltip, and serialises the window as JSON |
 | `web/render.js` | Lays the JSON out the way the client resolves anchors, and draws it in frame-level and draw-layer order |
 | `tools/build_web.py` | Builds `_site/`: the page, the Lua under `lua/`, and the TGAs converted to PNG under `media/` |
-| `tools/web_smoke_test.py` | Opens the deck, hovers, plays a hand, buys a trinket and closes the window with real input, and checks each step |
+| `tools/web_smoke_test.py` | Opens the deck, hovers, plays a hand, opens the Card Backs board, cashes out a leg, buys a trinket and closes the window with real input, and checks each step |
 
 `.github/workflows/pages.yml` runs the tests, builds the site, plays it with the smoke test, and
 deploys it on every push to `main`.

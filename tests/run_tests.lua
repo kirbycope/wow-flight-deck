@@ -139,7 +139,7 @@ do
 		eq(L.Score(fresh(), hand("AS")).chips, 16)
 	end)
 
-	test("a flight manual levels the hand base", function()
+	test("a tome levels the hand base", function()
 		local run = fresh()
 		run.levels.PAIR = 3
 		local chips, mult, lv = L.HandBase(run, "PAIR")
@@ -715,19 +715,42 @@ do
 		click(ns, run, 1)
 		click(ns, run, 2)
 		truthy(f.playButton:IsEnabled(), "play enabled with a selection")
-		truthy(f.previewName:GetText() ~= "", "the preview names the hand")
+		truthy(not f.previewName:GetText():find("Pick up", 1, true), "the preview names the hand")
 
 		run.round.target = 1
 		f.playButton:Click()
 		wow.runTimers()
 		eq(run.phase, "shop")
-		truthy(f.shop:IsShown(), "shop shown after clearing")
-		eq(ns.UI.CardCount(), 0, "the table is cleared for the layover")
+		truthy(f.cashOut:IsShown() and not f.shop:IsShown(), "clearing a leg shows the cash-out first")
+		local p = run.lastPayout
+		eq(f.cashOut.button.text:GetText(), "Cash out:  " .. p.total .. " silver", "the button names the total")
+		eq(f.silverText:GetText(), tostring(run.silver - p.total), "the silver is not counted in yet")
+		truthy(ns.UI.IsBusy(), "nothing else takes a click until it is collected")
+		f.cashOut.button:Click()
+		wow.runTimers()
+		eq(f.silverText:GetText(), tostring(run.silver), "cashing out counts the silver in")
+		truthy(not f.cashOut:IsShown(), "the cash-out board goes")
+		truthy(f.shop:IsShown(), "shop shown after cashing out")
+		eq(ns.UI.CardCount(), 0, "the table is cleared for the roost")
+		truthy(f.sign:IsShown(), "the SHOP sign hangs over the left panel")
+		truthy(not f.scoreText:IsVisible() and not f.targetText:IsVisible(), "the last leg's numbers are put away")
+		eq(f.nextText:GetText(), ns.Logic.LegName(run), "the sign names the next leg")
+		local function lit()
+			local n = 0
+			for _, l in ipairs(f.sign.lamps) do if l.halo:GetAlpha() > 0 then n = n + 1 end end
+			return n
+		end
+		eq(lit(), #f.sign.lamps, "every lamp is on once the shop has opened")
+		eq(f.sign:GetScript("OnUpdate"), nil, "the lamps stop running once settled")
 
 		run.silver = 100
 		ns.UI.Refresh()
 		f.shop.items[1].buy:Click()
+		wow.step(0.3)
+		local chasing = lit()
+		truthy(chasing > 0 and chasing < #f.sign.lamps, "buying sets the lamps chasing (" .. chasing .. " lit)")
 		wow.runTimers()
+		eq(lit(), #f.sign.lamps, "and they settle all on")
 		eq(#run.trinkets, 1)
 		truthy(f.trinketSlots[1].icon:IsShown(), "bought trinket in the row")
 		f.shop.items[3].buy:Click()
@@ -747,6 +770,10 @@ do
 		wow.runTimers()
 		eq(run.phase, "play")
 		truthy(not f.shop:IsShown())
+		truthy(not f.sign:IsVisible(), "the marquee belongs to the shop alone")
+		eq(f.legTitle:GetText(), ns.Logic.LegName(run), "the leg bar names the new leg")
+		eq(f.targetText:GetText(), tostring(run.round.target), "and says what to score")
+		truthy(f.scoreText:IsVisible(), "the score plate is back")
 		handFramesOk(ns, run)
 
 		run.round.target = 10 ^ 9
@@ -782,6 +809,55 @@ do
 		eq(FlightDeckDB.stats.wins, 1)
 	end)
 
+	test("card backs unlock with progress and keep the leg's colour", function()
+		local ns = loadAddon()
+		local B = ns.CardBacks
+		local fresh = { bestAnte = 0, wins = 0 }
+		truthy(B.Unlocked(B.BY_ID.gryphon, fresh, nil), "the first design is always open")
+		truthy(not B.Unlocked(B.BY_ID.wyvern, fresh, { ante = 1, phase = "play" }), "the Wind Rider waits for ante 2")
+		truthy(B.Unlocked(B.BY_ID.wyvern, fresh, { ante = 2, phase = "play" }), "reaching ante 2 in this run is enough")
+		truthy(B.Unlocked(B.BY_ID.bat, { bestAnte = 5, wins = 0 }, nil), "a past run counts too")
+		truthy(not B.Unlocked(B.BY_ID.dragon, { bestAnte = 8, wins = 0 }, { ante = 8, phase = "play" }), "the dragon needs a win")
+		truthy(B.Unlocked(B.BY_ID.dragon, fresh, { ante = 8, phase = "won" }), "winning unlocks the dragon")
+		for leg = 1, #ns.Logic.LEGS do truthy(B.Color(leg), "every leg has a colour") end
+		truthy(B.Color(1) ~= B.Color(3), "the storm leg is told apart")
+		eq(B.Get("no-such-back").id, "gryphon", "an unknown id falls back to the first design")
+	end)
+
+	test("the deck opens the Card Backs board, which picks a design and closes", function()
+		local ns = loadAddon()
+		SlashCmdList.FLIGHTDECK("")
+		wow.runTimers()
+		local f = FlightDeckFrame
+		local run = ns.Core.GetRun()
+		eq(f.deck.backParts.icon:GetTexture(), "Interface\\Icons\\Ability_Mount_Gryphon_01", "the deck starts on the gryphon")
+
+		f.deck:Click()
+		truthy(f.backsPanel:IsShown(), "clicking the deck opens the board")
+		truthy(ns.UI.IsBusy(), "the table underneath takes no clicks")
+		local before = #run.round.hand
+		ns.UI.CardFrame(run.round.hand[1]):Click()
+		eq(#run.round.hand, before)
+		truthy(not f.playButton:IsEnabled(), "play is held while choosing")
+
+		f.backsPanel.items[2]:Click() -- the Wind Rider, locked on a fresh save
+		eq(ns.Core.GetCardBack(), "gryphon", "a locked design is refused")
+		ns.Core.GetStats().bestAnte = 2
+		f.backsPanel.items[2]:Click()
+		eq(ns.Core.GetCardBack(), "wyvern", "an open design is chosen")
+		eq(f.deck.backParts.icon:GetTexture(), "Interface\\Icons\\Ability_Mount_Wyvern_01", "the deck repaints at once")
+		eq(FlightDeckDB.settings.cardBack, "wyvern", "the choice is saved")
+
+		f.backsPanel.done:Click()
+		wow.runTimers()
+		truthy(not f.backsPanel:IsShown() and not ns.UI.IsBusy(), "Done closes the board and frees the table")
+
+		SlashCmdList.FLIGHTDECK("backs")
+		truthy(f.backsPanel:IsShown(), "/flightdeck backs opens it too")
+		ns.UI.Hide()
+		truthy(not ns.UI.IsChoosingBack() and not ns.UI.IsBusy(), "closing the window closes the board")
+	end)
+
 	for _, speed in ipairs({ "fast", "instant" }) do
 		test("a whole leg plays through at " .. speed .. " speed", function()
 			local ns = loadAddon()
@@ -800,6 +876,10 @@ do
 			FlightDeckFrame.playButton:Click()
 			wow.runTimers()
 			eq(run.phase, "shop")
+			truthy(ns.UI.IsCashingOut(), "the cash-out waits for its button")
+			FlightDeckFrame.cashOut.button:Click()
+			wow.runTimers()
+			truthy(FlightDeckFrame.shop:IsShown(), "cashing out opens the shop")
 			FlightDeckFrame.shop.next:Click()
 			wow.runTimers()
 			handFramesOk(ns, run)
@@ -902,13 +982,13 @@ do
 		local fire = FlightDeckFrame.handFire
 		local set = fire.SetLevel
 		fire.SetLevel = function(self, n)
-			firstReadout = firstReadout or FlightDeckFrame.previewValue:GetText()
+			firstReadout = firstReadout or FlightDeckFrame.multText:GetText()
 			return set(self, n)
 		end
 		FlightDeckFrame.playButton:Click()
 		wow.runTimers()
 		truthy(firstReadout, "it lit")
-		truthy(firstReadout:find("|cffff55552|r", 1, true), "first lit on the beat the mult doubled: " .. firstReadout)
+		eq(firstReadout, "2", "first lit on the beat the mult doubled")
 	end)
 
 	test("every slash command runs", function()
@@ -952,8 +1032,9 @@ do
 
 	test("the shop scenarios draw the shop and the play scenario draws cards", function()
 		local shop = dump("shop")
-		truthy(shop:find("Layover. Next: Ante 1", 1, true), "shop header")
-		truthy(shop:find("Buy  (3 silver)", 1, true), "buy button")
+		truthy(shop:find('"text":"SHOP"', 1, true), "the shop sign")
+		truthy(shop:find("Stock up before you fly!", 1, true), "the sign's tagline")
+		truthy(shop:find("3 silver", 1, true), "a price tab")
 		truthy(shop:find("INV_Misc_Book_09", 1, true), "flight manual icon")
 		truthy(dump("shop-busy"):find('"text":"Sold"', 1, true), "a sold item")
 		truthy(dump("play"):find("Play Hand", 1, true), "play button")
@@ -997,7 +1078,7 @@ do
 		settle(B)
 		local json = regions(B)
 		truthy(json:find('"rootVisible":true', 1, true), "the window opened")
-		truthy(json:find("Wheels up", 1, true), "the takeoff message went to chat")
+		truthy(json:find("Taking wing", 1, true), "the takeoff message went to chat")
 		truthy(json:find('"flying":true', 1, true), "flying")
 	end)
 

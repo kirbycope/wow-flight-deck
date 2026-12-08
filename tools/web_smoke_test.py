@@ -74,14 +74,28 @@ def main():
             found = regions(lambda r: r.get("template") == "UIPanelButtonTemplate" and str(r.get("text", "")).startswith(label))
             return found[0] if found else None
 
+        def counter(label):
+            # A counter is a plate holding a label and a number; read the number beside the label.
+            tags = regions(lambda r: r.get("kind") == "FontString" and r.get("text") == label)
+            if not tags:
+                return None
+            nums = regions(lambda r: r.get("kind") == "FontString" and r.get("parent") == tags[0].get("parent")
+                           and r["id"] != tags[0]["id"])
+            return str(nums[0].get("text")) if nums else None
+
         def shot(name):
             page.screenshot(path=str(out / f"web-{name}.png"))
 
         # The deck opens on takeoff.
         page.wait_for_function("window.flightDeck && window.flightDeck.data.regions.length > 0", timeout=30000)
         settle()
-        cards = sorted(regions(lambda r: r.get("frame") and r.get("w") == 64 and r.get("h") == 92 and r.get("click")),
-                       key=lambda r: r["id"])
+        def deck_ids():
+            # The deck is the card-sized button showing a card back; hand cards are face up.
+            return {r.get("parent") for r in regions(lambda r: str(r.get("texture", "")).endswith("back_frame"))}
+
+        decks = deck_ids()
+        cards = sorted(regions(lambda r: r.get("frame") and r.get("w") == 64 and r.get("h") == 92 and r.get("click")
+                               and r["id"] not in decks), key=lambda r: r["id"])
         check(len(cards) == 8, f"eight cards dealt ({len(cards)})")
         shot("1-table")
 
@@ -104,21 +118,46 @@ def main():
         page.wait_for_timeout(700)
         shot("4-scoring")
         settle(30000)
-        hands = text_of(lambda r: str(r.get("text", "")).startswith("Hands"))
-        check(hands is not None and hands.endswith("3|r"), f"a hand was used ({hands})")
+        hands = counter("Hands")
+        check(hands == "3", f"a hand was used ({hands})")
         shot("5-played")
+
+        # The deck opens the Card Backs board.
+        deck = [r for r in regions(lambda r: r.get("click") and r["id"] in deck_ids() and r.get("w") == 64)]
+        check(len(deck) == 1, f"the deck shows a card back ({len(deck)})")
+        click(deck[0]["id"])
+        settle()
+        check(text_of(lambda r: r.get("text") == "Card Backs") is not None, "clicking the deck opens the Card Backs board")
+        shot("5b-card-backs")
+        click(button("Done")["id"])
+        settle()
+        check(text_of(lambda r: r.get("text") == "Card Backs") is None, "Done closes it")
+
+        # Clearing a leg counts the silver on a Cash Out board before the shop opens.
+        page.select_option("#scenario", "cash-out")
+        settle()
+        label = regions(lambda r: r.get("kind") == "FontString" and str(r.get("text", "")).startswith("Cash out"))
+        cash = label and next((r for r in regions(lambda r: r.get("click")) if r["id"] == label[0].get("parent")), None)
+        check(cash is not None and "silver" in str(label[0].get("text")),
+              f"a cleared leg shows the Cash Out board ({label and label[0].get('text')})")
+        check(text_of(lambda r: r.get("text") == "SHOP") is None, "the shop waits behind the cash-out")
+        shot("5c-cash-out")
+        click(cash["id"])
+        settle()
+        check(text_of(lambda r: r.get("text") == "SHOP") is not None, "cashing out opens the shop")
 
         # The shop.
         page.select_option("#scenario", "shop")
         settle()
-        check(text_of(lambda r: str(r.get("text", "")).startswith("Layover. Next")) is not None, "the shop scenario opens the shop")
-        buy = button("Buy  (3 silver)")
-        check(buy is not None, "a trinket costs 3 silver")
+        check(text_of(lambda r: str(r.get("text", "")) == "SHOP") is not None, "the shop scenario hangs the SHOP sign")
+        check(text_of(lambda r: str(r.get("text", "")).endswith("3 silver|r")) is not None, "a trinket's tab prices it at 3 silver")
+        buy = button("Buy")
+        check(buy is not None, "the first item can be bought")
         shot("6-shop")
         click(buy["id"])
         settle()
-        silver = text_of(lambda r: str(r.get("text", "")).startswith("Silver"))
-        check(silver is not None and silver.endswith("6|r"), f"buying spends silver ({silver})")
+        silver = counter("Silver")
+        check(silver == "6", f"buying spends silver ({silver})")
         slot = [r for r in regions(lambda r: r.get("frame") and r.get("w") == 44 and r.get("h") == 44)]
         filled = [r for r in data()["regions"] if r.get("visible") and str(r.get("texture", "")).endswith("INV_Misc_Coin_05")
                   and r.get("parent") in {s["id"] for s in slot}]
