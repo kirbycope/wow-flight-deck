@@ -8,7 +8,7 @@ ns = ns or {}
 local L = {}
 ns.Logic = L
 
-L.RUN_VERSION = 1
+L.RUN_VERSION = 2
 
 -- Returns an integer in 1..n. Tests replace it with a seeded generator.
 L.random = function(n) return math.random(n) end
@@ -52,22 +52,22 @@ L.HAND_INFO = {
 
 -- Three legs per ante; the third is always a storm.
 L.LEGS = {
-	{ name = "Short Hop",   scale = 1.0, reward = 3 },
-	{ name = "Long Haul",   scale = 1.5, reward = 4 },
-	{ name = "Storm Front", scale = 2.0, reward = 5, storm = true },
+	{ name = "Low Glide",   scale = 1.0, reward = 3, icon = "INV_Feather_04" },
+	{ name = "High Pass",   scale = 1.5, reward = 4, icon = "Ability_Hunter_EagleEye" },
+	{ name = "Storm Front", scale = 2.0, reward = 5, icon = "Spell_Nature_StormReach", storm = true },
 }
 
 L.ANTE_BASE = { 300, 800, 2000, 5000, 11000, 20000, 35000, 50000 }
 
 -- A grounded card still counts toward the hand type but adds no chips and triggers no trinkets.
 L.STORMS = {
-	{ id = "crimson",    name = "Crimson Squall", text = "Hearts are grounded.",      suit = 2 },
-	{ id = "gilded",     name = "Gilded Gale",    text = "Diamonds are grounded.",    suit = 4 },
-	{ id = "thorn",      name = "Thornwind",      text = "Clubs are grounded.",       suit = 3 },
-	{ id = "black",      name = "Black Squall",   text = "Spades are grounded.",      suit = 1 },
-	{ id = "turbulence", name = "Turbulence",     text = "Face cards are grounded.",  faces = true },
-	{ id = "headwind",   name = "Headwind",       text = "One fewer hand this leg.",  hands = -1 },
-	{ id = "downdraft",  name = "Downdraft",      text = "No discards this leg.",     noDiscards = true },
+	{ id = "crimson",    name = "Crimson Squall", text = "Hearts are grounded.",      suit = 2, icon = "Spell_Shadow_BloodBoil" },
+	{ id = "gilded",     name = "Gilded Gale",    text = "Diamonds are grounded.",    suit = 4, icon = "INV_Misc_Gem_Topaz_01" },
+	{ id = "thorn",      name = "Thornwind",      text = "Clubs are grounded.",       suit = 3, icon = "Spell_Nature_Thorns" },
+	{ id = "black",      name = "Black Squall",   text = "Spades are grounded.",      suit = 1, icon = "Spell_Shadow_ShadowBolt" },
+	{ id = "turbulence", name = "Turbulence",     text = "Face cards are grounded.",  faces = true, icon = "Spell_Nature_Cyclone" },
+	{ id = "headwind",   name = "Headwind",       text = "One fewer hand this leg.",  hands = -1, icon = "Spell_Frost_WindWalkOn" },
+	{ id = "downdraft",  name = "Downdraft",      text = "No discards this leg.",     noDiscards = true, icon = "Spell_Nature_EarthBind" },
 }
 
 -- Trinkets.lua fills these.
@@ -307,6 +307,8 @@ function L.NewRun()
 		legsCleared = 0,
 		handsPlayed = 0,
 		bestHand = 0,
+		-- Counts for the end-of-run board.
+		tally = { played = 0, discarded = 0, bought = 0, rerolls = 0, hands = {} },
 		sortMode = "rank",
 		rerollCost = L.REROLL_BASE,
 		phase = "play",
@@ -442,6 +444,8 @@ function L.Play(run, sel)
 	round.score = round.score + ctx.total
 	run.handsPlayed = run.handsPlayed + 1
 	if ctx.total > run.bestHand then run.bestHand = ctx.total end
+	run.tally.played = run.tally.played + #cards
+	run.tally.hands[ctx.hand] = (run.tally.hands[ctx.hand] or 0) + 1
 
 	local result = {
 		hand = ctx.hand, chips = ctx.chips, mult = ctx.mult, total = ctx.total,
@@ -468,6 +472,7 @@ function L.Discard(run, sel)
 	local cards = takeSelected(round, sel)
 	round.discards = round.discards - 1
 	run.discardsUsed = run.discardsUsed + 1
+	run.tally.discarded = run.tally.discarded + #cards
 	L.Draw(run)
 	return cards
 end
@@ -506,6 +511,7 @@ function L.Reroll(run)
 	if run.silver < run.rerollCost then return false, "Not enough silver." end
 	run.silver = run.silver - run.rerollCost
 	run.rerollCost = run.rerollCost + 1
+	run.tally.rerolls = run.tally.rerolls + 1
 	L.RollShop(run)
 	return true
 end
@@ -524,6 +530,7 @@ function L.Buy(run, i)
 		run.levels[item.hand] = (run.levels[item.hand] or 1) + 1
 	end
 	run.silver = run.silver - item.cost
+	run.tally.bought = run.tally.bought + 1
 	item.sold = true
 	return true
 end
@@ -544,6 +551,22 @@ function L.LeaveShop(run)
 end
 
 -- Name shown for an upcoming or current leg.
+-- The poker hand played most this run, and how many times (nil before the first hand).
+function L.MostPlayed(run)
+	local best, n
+	for _, h in ipairs(L.HAND_TYPES) do
+		local c = run.tally.hands[h]
+		if c and (not n or c > n) then best, n = h, c end
+	end
+	return best, n
+end
+
+-- The token for the leg in play: the storm's own if there is one, else the leg's.
+function L.LegIcon(run)
+	local st = run.round and run.round.storm and L.StormById(run.round.storm)
+	return st and st.icon or L.LEGS[run.leg].icon
+end
+
 function L.LegName(run)
 	return L.LEGS[run.leg].name
 end

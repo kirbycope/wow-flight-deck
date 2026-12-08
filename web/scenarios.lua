@@ -11,7 +11,7 @@ local function add(name, title, setup)
 	S[name] = entry
 end
 
--- Clears the current leg with one card, which lands the run in the layover shop.
+-- Clears the current leg with one card, which lands the run in the roost's shop.
 local function toShop(ns)
 	local L = ns.Logic
 	local r = ns.Core.GetRun()
@@ -27,7 +27,7 @@ local function open(ns, wow)
 	wow.runTimers()
 end
 
-add("shop", "Shop: first layover", function(ns, wow)
+add("shop", "Shop: first roost", function(ns, wow)
 	local r = toShop(ns)
 	r.silver = 9
 	r.shop.items = {
@@ -87,6 +87,57 @@ add("play-storm", "Table: a Storm Front leg", function(ns, wow)
 	r.leg = #L.LEGS
 	L.StartLeg(r)
 	r.trinkets = { { id = "thorium_gauntlets" }, { id = "elixir_of_giants" }, { id = "black_lotus" } }
+	open(ns, wow)
+end)
+
+add("cash-out", "Cash out: a Low Glide just cleared", function(ns, wow)
+	local r = ns.Core.GetRun()
+	r.silver = 6
+	open(ns, wow)
+	r.round.target = 1
+	ns.UI.CardFrame(r.round.hand[1]):Click()
+	FlightDeckFrame.playButton:Click()
+	wow.runTimers()
+end)
+
+add("end-won", "Ending: all eight antes cleared", function(ns, wow)
+	local L = ns.Logic
+	local r = ns.Core.GetRun()
+	r.ante, r.leg = L.ANTES, #L.LEGS
+	L.StartLeg(r)
+	r.round.score = r.round.target - 1
+	assert(L.Play(r, { 1 }), "could not play a card")
+	assert(r.phase == "won", "the run did not end")
+	open(ns, wow)
+end)
+
+add("end-lost", "Ending: grounded on a Storm Front", function(ns, wow)
+	local L = ns.Logic
+	local r = ns.Core.GetRun()
+	r.ante, r.leg = 3, #L.LEGS
+	L.StartLeg(r)
+	r.round.hands = 1
+	r.round.target = 10 ^ 7
+	assert(L.Play(r, { 1 }), "could not play a card")
+	assert(r.phase == "lost", "the run did not end")
+	open(ns, wow)
+end)
+
+add("backs", "Card backs: three unlocked, Bat Rider in use", function(ns, wow)
+	ns.Core.GetStats().bestAnte = 4
+	ns.Core.SetCardBack("bat")
+	open(ns, wow)
+	ns.UI.OpenBacks()
+	wow.runTimers()
+end)
+
+add("play-high", "Table: a High Pass leg with the Wind Rider back", function(ns, wow)
+	local L = ns.Logic
+	local r = ns.Core.GetRun()
+	r.leg = 2
+	L.StartLeg(r)
+	ns.Core.GetStats().bestAnte = 2
+	ns.Core.SetCardBack("wyvern")
 	open(ns, wow)
 end)
 

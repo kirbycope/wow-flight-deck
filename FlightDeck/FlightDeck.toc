@@ -10,6 +10,7 @@
 
 Logic.lua
 Trinkets.lua
+CardBacks.lua
 Anim.lua
 Fire.lua
 UI.lua
