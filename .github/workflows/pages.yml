@@ -1,0 +1,63 @@
+# Publishes the web demo (web/, built by tools/build_web.py) to GitHub Pages on every push to main.
+# The addon's tests run first, then the built site is played in headless Chromium
+# (tools/web_smoke_test.py) before it is deployed, so a change that breaks the demo never goes live.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run the tests
+        run: |
+          sudo apt-get install -y luajit
+          luajit tests/run_tests.lua
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install Pillow and Playwright
+        run: |
+          pip install pillow playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Build the site
+        run: python tools/build_web.py
+
+      - name: Play the built site
+        run: |
+          python -m http.server 8000 --bind 127.0.0.1 --directory _site &
+          for i in $(seq 30); do curl -sf http://127.0.0.1:8000/ >/dev/null && break; sleep 0.5; done
+          python tools/web_smoke_test.py --url http://127.0.0.1:8000/
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

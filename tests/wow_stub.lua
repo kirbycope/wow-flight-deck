@@ -130,6 +130,25 @@ function M.fire(event, ...)
 	end
 end
 
+-- Advances the clock by dt seconds as one frame: fires the timers that fall due, then every visible
+-- OnUpdate script. The web demo calls it once per browser frame. Returns true while anything is
+-- still scheduled or animating.
+function M.step(dt)
+	M.now = M.now + dt
+	table.sort(timers, function(a, b) return a.due < b.due end)
+	while timers[1] and timers[1].due <= M.now + 1e-9 do
+		table.remove(timers, 1).fn()
+	end
+	local live = {}
+	for w in pairs(updaters) do
+		if w._scripts.OnUpdate and w:IsVisible() then live[#live + 1] = w end
+	end
+	for _, w in ipairs(live) do
+		if w._scripts.OnUpdate and w:IsVisible() then w._scripts.OnUpdate(w, dt) end
+	end
+	return #timers > 0 or #live > 0
+end
+
 -- Runs the clock until nothing is scheduled and nothing is animating.
 function M.runTimers()
 	local dt = 1 / 30
