@@ -133,6 +133,9 @@ opens the deck. `PLAYER_CONTROL_GAINED` checks again for the landing. `PLAYER_EN
 | `FlightDeck/Core.lua` | Flight events, SavedVariables (`FlightDeckDB`), slash command |
 | `FlightDeck/Media/` | Suit icons (`tools/make_suits.py`), flame and glow particles (`tools/make_fire.py`) |
 | `tests/` | The test suite and a stub of the WoW API |
+| `web/` | The browser demo: the page, the renderer and the Lua bridge (see below) |
+| `tools/screenshot.py`, `tools/screenshot/` | Draws the window to a PNG without the game (see below) |
+| `tools/build_web.py`, `tools/web_smoke_test.py` | Builds the demo site, and plays it in headless Chromium |
 
 `Logic.Score` records every change to chips and mult as a step, in order. The window replays
 those steps, so the animation shows exactly what the rules did.
@@ -161,6 +164,79 @@ The stub checks the addon's own logic and wiring, not Blizzard's widgets, so a c
 still needs a look in game.
 
 CI runs them on every push and pull request (`.github/workflows/tests.yml`).
+
+## Play it in a browser
+
+**<https://kirbycope.github.io/wow-flight-deck/>** runs the addon without the game. The page loads
+the addon's own Lua files, unchanged, into the WoW API stub the tests use, and runs them in
+[wasmoon](https://github.com/ceifa/wasmoon), which is Lua 5.4 compiled to WebAssembly. It steps the
+stub's clock once per animation frame and draws the window from the frame tree, so every animation,
+tooltip, storm and the fire play out as the addon codes them. Clicks, hovers, shift-click, Escape and
+slash commands typed in the chat box go back to the addon, and **Take a flight** and **Land** fire
+the same events as a flight path. Your run is kept in the browser's local storage, the way the
+client keeps `FlightDeckDB`.
+
+**Jump to** loads a set scenario from `web/scenarios.lua`. Scenarios are not saved.
+
+| Scenario | Shows |
+| --- | --- |
+| `shop` | The first layover: an empty trinket bag, two trinkets and a Flight Manual, 9 silver |
+| `shop-busy` | Ante 4: three trinkets held, one item sold, one too dear, the reroll priced up |
+| `shop-rich` | 40 silver to spend, for buying and rerolling freely |
+| `play` | A hand on the table with two cards picked |
+| `play-fire` | Five cards picked against a target of 6, so playing them burns blue |
+| `play-storm` | A Storm Front leg with three trinkets |
+
+To add one, call `add("name", "Title", function(ns, wow) ... end)` in `web/scenarios.lua`. It gets
+the freshly loaded addon and the stub, can change the run however it likes, and must leave the
+window open.
+
+To run the page locally:
+
+```sh
+../.venv/bin/python3 tools/build_web.py --serve           # http://localhost:8000
+../.venv/bin/python3 tools/web_smoke_test.py              # play it in headless Chromium
+```
+
+| File | Does |
+| --- | --- |
+| `web/index.html` | The page |
+| `web/play.js` | Loads the Lua into wasmoon, runs the clock, and passes input in and frames out |
+| `web/bridge.lua` | The Lua side of that: boards a flight, steps, clicks, chat, saving |
+| `web/frames.lua` | Extends the stub to record anchors, colours, fonts, layers, backdrops and the tooltip, and serialises the window as JSON |
+| `web/render.js` | Lays the JSON out the way the client resolves anchors, and draws it in frame-level and draw-layer order |
+| `tools/build_web.py` | Builds `_site/`: the page, the Lua under `lua/`, and the TGAs converted to PNG under `media/` |
+| `tools/web_smoke_test.py` | Opens the deck, hovers, plays a hand, buys a trinket and closes the window with real input, and checks each step |
+
+`.github/workflows/pages.yml` runs the tests, builds the site, plays it with the smoke test, and
+deploys it on every push to `main`.
+
+Some of it is approximated. Blizzard's red panel button, the close button and the tooltip border are
+drawn in CSS. The text uses Optima, or the nearest serif font, in place of Friz Quadrata, which the
+client keeps in a format browsers cannot read. Item icons load from Wowhead's icon CDN by file name.
+The addon's own suit and flame textures are white shapes, filled with their vertex colour as in the
+client. Layout, spacing, colour, alpha, text wrapping, animation timing and the game itself are the
+addon's own. Fonts and Blizzard's widgets still need a look in game.
+
+## Screenshots without the game
+
+`tools/screenshot.py` draws each scenario to a PNG, for checking a layout without opening a browser:
+
+```sh
+../.venv/bin/python3 tools/screenshot.py                # every scenario, into screenshots/
+../.venv/bin/python3 tools/screenshot.py shop --open    # one, then open it
+../.venv/bin/python3 tools/screenshot.py --list
+```
+
+It runs the scenario under LuaJIT at instant speed. `tools/screenshot/dump.lua` prints the frame tree
+through `web/frames.lua`, the page's renderer draws it, and headless Chromium captures it at 2x. A
+render takes about a second. Icons are cached in `tools/screenshot/.cache/`. Pass `--font` with a TTF
+to draw the text in another font. A region the renderer cannot place, or a texture it cannot find,
+prints a warning and is drawn as a magenta stripe.
+
+Both tools need LuaJIT, plus Pillow and Playwright with its Chromium. On the Mac, the venv in the
+GitHub folder has both. The tests dump every scenario and drive the bridge (start, click, play,
+save and restore, chat, Escape), so a change to `UI.lua` that breaks the demo fails CI.
 
 ## Releasing
 

@@ -919,5 +919,139 @@ do
 	end)
 end
 
+---------------------------------------------------------------------------------------------------
+-- The screenshot tool's frame dump (tools/screenshot/dump.lua), which runs in its own process
+
+do
+	local lua = (arg and arg[-1]) or "luajit"
+
+	local function dump(scenario)
+		local p = io.popen(lua .. " tools/screenshot/dump.lua " .. scenario .. " 2>&1")
+		local out = p:read("*a")
+		p:close()
+		return out
+	end
+
+	local function names()
+		local list = {}
+		for line in io.lines("web/scenarios.lua") do
+			local n = line:match('^add%("([^"]+)"')
+			if n then list[#list + 1] = n end
+		end
+		return list
+	end
+
+	test("every screenshot scenario dumps a frame tree", function()
+		local list = names()
+		truthy(#list >= 3, "scenarios found")
+		for _, n in ipairs(list) do
+			local out = dump(n)
+			truthy(out:find('"scenario":"' .. n .. '"', 1, true), n .. " dumped: " .. out:sub(1, 300))
+		end
+	end)
+
+	test("the shop scenarios draw the shop and the play scenario draws cards", function()
+		local shop = dump("shop")
+		truthy(shop:find("Layover. Next: Ante 1", 1, true), "shop header")
+		truthy(shop:find("Buy  (3 silver)", 1, true), "buy button")
+		truthy(shop:find("INV_Misc_Book_09", 1, true), "flight manual icon")
+		truthy(dump("shop-busy"):find('"text":"Sold"', 1, true), "a sold item")
+		truthy(dump("play"):find("Play Hand", 1, true), "play button")
+	end)
+
+	test("an unknown screenshot scenario is refused", function()
+		truthy(dump("no-such-scenario"):find("usage", 1, true))
+	end)
+end
+
+---------------------------------------------------------------------------------------------------
+-- The web demo's Lua half (web/bridge.lua), which play.js runs in wasmoon. LuaJIT runs it the same way.
+
+do
+	local function read(path)
+		local f = assert(io.open(path, "rb"))
+		local s = f:read("*a")
+		f:close()
+		return s
+	end
+
+	local function bridge()
+		return assert(loadfile("web/bridge.lua"))(read)
+	end
+
+	-- Steps the clock like the browser does, at 60 frames a second, until nothing moves.
+	local function settle(B)
+		for _ = 1, 3000 do
+			if not B.step(1 / 60) then return end
+		end
+		error("the demo never settled")
+	end
+
+	local function regions(B)
+		return B.frame()
+	end
+
+	test("the demo boards a flight and opens the deck", function()
+		local B = bridge()
+		B.start("", "", 42)
+		settle(B)
+		local json = regions(B)
+		truthy(json:find('"rootVisible":true', 1, true), "the window opened")
+		truthy(json:find("Wheels up", 1, true), "the takeoff message went to chat")
+		truthy(json:find('"flying":true', 1, true), "flying")
+	end)
+
+	test("the demo plays a hand from clicks and keeps the run across a save", function()
+		local B = bridge()
+		B.start("", "", 42)
+		settle(B)
+		local run = FlightDeckDB.run
+		local UI = B.addon().UI
+		-- Click the first two cards by the region ids the page would send, then Play Hand.
+		local json = regions(B)
+		for i = 1, 2 do
+			local id = UI.CardFrame(run.round.hand[i])._id
+			truthy(json:find('"click":true[^{}]-"id":' .. id .. ","), "card " .. i .. " is clickable in the frame tree")
+			B.click(id)
+			settle(B)
+		end
+		B.click(FlightDeckFrame.playButton._id)
+		settle(B)
+		eq(run.round.hands, 3, "a hand was played")
+
+		local saved = B.save()
+		truthy(saved:find("^return {"), "saved as Lua")
+		local B2 = bridge()
+		B2.start(saved, "", 7)
+		settle(B2)
+		eq(FlightDeckDB.run.round.hands, 3, "the run came back")
+		eq(FlightDeckDB.run.round.score, run.round.score, "with its score")
+	end)
+
+	test("the demo's chat runs slash commands and Escape closes the deck", function()
+		local B = bridge()
+		B.start("", "shop", 1)
+		settle(B)
+		truthy(B.chat("/fdeck speed fast"), "/fdeck is the addon's")
+		eq(FlightDeckDB.settings.speed, "fast")
+		truthy(not B.chat("/nosuch"), "an unknown command is refused")
+		truthy(regions(B):find("Unknown command /nosuch", 1, true), "and says so")
+		B.escape()
+		truthy(regions(B):find('"rootVisible":false', 1, true), "Escape closed it")
+		B.chat("/flightdeck")
+		truthy(regions(B):find('"rootVisible":true', 1, true), "/flightdeck opens it again")
+	end)
+
+	test("the demo lists the scenarios and can start each one", function()
+		local B = bridge()
+		local list = B.scenarios()
+		for name in list:gmatch('"name":"([^"]+)"') do
+			B.start("", name, 1)
+			settle(B)
+			truthy(regions(B):find('"rootVisible":true', 1, true), name .. " leaves the window open")
+		end
+	end)
+end
+
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)
