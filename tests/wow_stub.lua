@@ -100,6 +100,7 @@ function M.reset()
 	M.now = 0
 	M.onTaxi, M.shift = false, false
 	M.chat = {}
+	M.achievements = {}
 
 	_G.FlightDeckDB = nil
 	_G.FlightDeckFrame = nil
@@ -119,6 +120,11 @@ function M.reset()
 	end
 	_G.C_Timer = { After = function(delay, fn) table.insert(timers, { due = M.now + delay, fn = fn }) end }
 	_G.UnitOnTaxi = function() return M.onTaxi end
+	-- id, name, points, completed: enough of the Legacy system for the unlocks. Set
+	-- M.achievements[id] = true to have the account own one.
+	_G.GetAchievementInfo = function(id)
+		return id, "Achievement " .. id, 0, M.achievements[id] == true
+	end
 	_G.IsShiftKeyDown = function() return M.shift end
 	_G.BreakUpLargeNumbers = function(n) return tostring(n) end
 	_G.tinsert = table.insert
