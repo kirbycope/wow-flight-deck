@@ -258,6 +258,11 @@
 					(alpha < 1 ? `opacity:${alpha};` : "") + (extra || "");
 			}
 
+			// SetRotation turns a texture or a line of text about its centre; WoW counts anticlockwise.
+			function spin(r) {
+				return r.rotation ? `transform:rotate(${-r.rotation}rad);` : "";
+			}
+
 			function hookInput(el, r) {
 				el.dataset.id = r.id;
 				el.classList.toggle("fd-hit", !!(r.click || r.hover));
@@ -296,7 +301,7 @@
 				const j = r.justifyH || "CENTER";
 				const align = j === "LEFT" ? "left" : j === "RIGHT" ? "right" : "center";
 				const wrap = rect.r - rect.l > 0 ? "pre-wrap" : "pre";
-				const css = geom(rect, alpha, textStyle(f, s) + `text-align:${align};white-space:${wrap};`);
+				const css = geom(rect, alpha, textStyle(f, s) + `text-align:${align};white-space:${wrap};` + spin(r));
 				const sig = css + "\u0001" + r.text;
 				element(key, sig, el => {
 					el.className = "fd-r fd-t";
@@ -309,7 +314,7 @@
 			}
 
 			function drawTexture(r, rect, alpha) {
-				let extra = r.blend === "ADD" ? "mix-blend-mode:plus-lighter;" : "";
+				let extra = (r.blend === "ADD" ? "mix-blend-mode:plus-lighter;" : "") + spin(r);
 				let img = null;
 				if (r.color) {
 					const c = r.vertex ? r.color.map((v, i) => v * (r.vertex[i] === undefined ? 1 : r.vertex[i])) : r.color;

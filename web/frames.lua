@@ -77,6 +77,8 @@ local function extendWidgets(Widget)
 	function Widget:SetTexture(t) self._texture, self._color = t, nil end
 	function Widget:SetVertexColor(r, g, b, a) self._vertex = { r, g, b, a or 1 } end
 	function Widget:SetBlendMode(mode) self._blend = mode end
+	function Widget:SetRotation(radians) self._rotation = radians end
+	function Widget:GetRotation() return self._rotation or 0 end
 
 	function Widget:SetTextColor(r, g, b, a) self._textColor = { r, g, b, a or 1 } end
 	function Widget:SetFont(_, size, flags) self._fontSize, self._fontFlags = size, flags end
@@ -285,6 +287,7 @@ function F.snapshot(root, extra)
 				r.color = w._color
 				r.vertex = w._vertex
 				r.blend = w._blend
+				r.rotation = w._rotation
 				r.backdrop = copyBackdrop(w._backdrop)
 				r.bdColor = w._bdColor
 				r.bdBorder = w._bdBorder

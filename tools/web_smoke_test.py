@@ -174,8 +174,20 @@ def main():
         check(len(filled) == 1, "the trinket lands in the first slot")
         hover(slot[0]["id"])
         page.wait_for_timeout(300)
-        check(tip.is_visible() and "Shift-click to sell" in tip.inner_text(), "hovering a trinket shows its tooltip")
+        check(tip.is_visible() and "Click to sell" in tip.inner_text(), "hovering a trinket shows its tooltip")
         shot("7-bought")
+
+        click(filled[0]["parent"])
+        settle()
+        sell = button("Sell")
+        check(sell is not None and "silver" in str(sell.get("text")), f"clicking the trinket offers to sell it ({sell and sell.get('text')})")
+        shot("7b-sell")
+        click(sell["id"])
+        settle()
+        silver = counter("Silver")
+        gone = [r for r in data()["regions"] if r.get("visible") and str(r.get("texture", "")).endswith("INV_Misc_Coin_05")
+                and r.get("parent") in {s["id"] for s in slot}]
+        check(not gone and silver == "7", f"Sell sells it ({silver} silver)")
 
         page.mouse.move(5, 5)
         page.keyboard.press("Escape")
