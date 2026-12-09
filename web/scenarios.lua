@@ -53,6 +53,20 @@ add("shop-busy", "Shop: ante 4, one sold, one too dear", function(ns, wow)
 	open(ns, wow)
 end)
 
+add("shop-legacy", "Shop: Kalimdor explored, so the Spyglass is in stock", function(ns, wow)
+	wow.achievements[62355] = true
+	local r = toShop(ns)
+	r.ante = 2
+	r.silver = 11
+	r.trinkets = { { id = "travel_log" } }
+	r.shop.items = {
+		{ kind = "trinket", id = "cartographers_spyglass", cost = 6 },
+		{ kind = "trinket", id = "peacebloom_pouch", cost = 4 },
+		{ kind = "manual", hand = "TWO_PAIR", cost = 3 },
+	}
+	open(ns, wow)
+end)
+
 add("shop-rich", "Shop: 40 silver to spend", function(ns, wow)
 	local r = toShop(ns)
 	r.ante = 2

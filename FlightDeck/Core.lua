@@ -68,6 +68,37 @@ function Core.GetPosition()
 	return db and db.position
 end
 
+---------------------------------------------------------------------------------------------------
+-- Legacy unlocks. GetAchievementInfo's fourth return is whether the account has completed it, so a
+-- trinket opens for every character once any of its achievements is earned on one of them.
+
+local function earned(id)
+	if type(GetAchievementInfo) ~= "function" then return false end
+	local ok, _, _, _, completed = pcall(GetAchievementInfo, id)
+	return ok and completed == true
+end
+
+L.isUnlocked = function(def)
+	for _, id in ipairs(def.legacy) do
+		if earned(id) then return true end
+	end
+	return false
+end
+
+-- ACHIEVEMENT_EARNED(id): names the trinket it opens, unless another of its achievements already had.
+function Core.OnAchievementEarned(id)
+	for _, tid in ipairs(L.TRINKET_ORDER) do
+		local def = L.TRINKETS[tid]
+		local opens, before = false, false
+		for _, a in ipairs(def.legacy or {}) do
+			if a == id then opens = true elseif earned(a) then before = true end
+		end
+		if opens and not before then
+			say("Legacy earned: |cffffd100" .. def.name .. "|r can now turn up in the roost's shop.")
+		end
+	end
+end
+
 L.onRunEnd = function(run, won)
 	if won then db.stats.wins = db.stats.wins + 1 end
 	bankProgress(run)
@@ -119,6 +150,7 @@ events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_CONTROL_LOST")
 events:RegisterEvent("PLAYER_CONTROL_GAINED")
+pcall(events.RegisterEvent, events, "ACHIEVEMENT_EARNED")
 events:SetScript("OnEvent", function(_, event, arg1)
 	if event == "ADDON_LOADED" then
 		if arg1 ~= ADDON then return end
@@ -134,6 +166,8 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		C_Timer.After(2.0, Core.CheckTaxi)
 	elseif event == "PLAYER_CONTROL_GAINED" then
 		C_Timer.After(0.2, Core.CheckTaxi)
+	elseif event == "ACHIEVEMENT_EARNED" then
+		Core.OnAchievementEarned(arg1)
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		-- A /reload mid-flight lands here with the taxi flag already set.
 		C_Timer.After(1.0, Core.CheckTaxi)

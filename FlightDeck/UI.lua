@@ -1294,6 +1294,7 @@ local function TrinketTooltip(self)
 	GameTooltip:AddLine(def.name, 1, 0.82, 0)
 	GameTooltip:AddLine(def.text, 1, 1, 1, true)
 	if def.current then GameTooltip:AddLine("Currently " .. def.current(run()), 0.5, 1, 0.5) end
+	if def.unlock then GameTooltip:AddLine(def.unlock, 0.4, 0.8, 1, true) end
 	GameTooltip:AddLine("Click to sell for " .. L.SellValue(self.inst) .. " silver.", 0.6, 0.6, 0.6)
 	GameTooltip:Show()
 end

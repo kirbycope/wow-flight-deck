@@ -371,6 +371,43 @@ do
 		end
 	end)
 
+	test("a Legacy trinket stays out of the shop until unlocked", function()
+		local run = L.NewRun()
+		run.round.target = 1
+		L.Play(run, { 1 })
+		local def = L.TRINKETS.cartographers_spyglass
+		eq(def.legacy[1], 62353, "Explore Eastern Kingdoms")
+		eq(def.legacy[2], 62355, "Explore Kalimdor")
+		local function offered()
+			for _ = 1, 200 do
+				L.RollShop(run)
+				for _, item in ipairs(run.shop.items) do
+					if item.id == "cartographers_spyglass" then return true end
+				end
+			end
+			return false
+		end
+		truthy(not offered(), "locked with no hook")
+		L.isUnlocked = function() return false end
+		truthy(not offered(), "locked when the game says no")
+		L.isUnlocked = function(d) return d == def end
+		truthy(offered(), "offered once unlocked")
+		L.isUnlocked = nil
+	end)
+
+	test("Cartographer's Spyglass gives +4 Mult per suit scored", function()
+		local run = L.NewRun()
+		run.round.storm = nil
+		run.trinkets = { { id = "cartographers_spyglass" } }
+		local base = L.Score(run, hand("AS", "AH", "AC", "KD", "KS"))
+		run.trinkets = {}
+		local plain = L.Score(run, hand("AS", "AH", "AC", "KD", "KS"))
+		eq(base.mult - plain.mult, 16, "four suits")
+		local flush = L.Score(run, hand("2H", "7H", "9H", "JH", "KH")).mult
+		run.trinkets = { { id = "cartographers_spyglass" } }
+		eq(L.Score(run, hand("2H", "7H", "9H", "JH", "KH")).mult - flush, 4, "a flush is one suit")
+	end)
+
 	test("a full bag refuses another trinket", function()
 		local run = L.NewRun()
 		run.round.target = 1
@@ -543,6 +580,52 @@ do
 			truthy(f, s)
 			f:close()
 		end
+	end)
+
+	test("the game's Legacy achievements unlock the Spyglass", function()
+		local ns = loadAddon()
+		local L = ns.Logic
+		local def = L.TRINKETS.cartographers_spyglass
+		truthy(not L.IsAvailable(def), "locked on a fresh account")
+		wow.achievements[62355] = true
+		truthy(L.IsAvailable(def), "Explore Kalimdor opens it")
+		wow.achievements = { [62353] = true }
+		truthy(L.IsAvailable(def), "Explore Eastern Kingdoms opens it")
+		truthy(L.IsAvailable(L.TRINKETS.lucky_copper), "ordinary trinkets need nothing")
+	end)
+
+	test("earning the achievement says so in chat, once", function()
+		local ns = loadAddon()
+		wow.chat = {}
+		wow.achievements[62353] = true
+		wow.fire("ACHIEVEMENT_EARNED", 62353, false)
+		eq(#wow.chat, 1)
+		truthy(wow.chat[1]:find("Cartographer's Spyglass"), wow.chat[1])
+		wow.achievements[62355] = true
+		wow.fire("ACHIEVEMENT_EARNED", 62355, false)
+		eq(#wow.chat, 1, "the second one opens nothing new")
+		wow.fire("ACHIEVEMENT_EARNED", 6, false)
+		eq(#wow.chat, 1, "other achievements are ignored")
+	end)
+
+	test("a Legacy trinket's tooltip names its unlock", function()
+		local ns = loadAddon()
+		local r = ns.Core.GetRun()
+		r.trinkets = { { id = "cartographers_spyglass" } }
+		wow.onTaxi = true
+		ns.UI.Show()
+		wow.runTimers()
+		local f = FlightDeckFrame
+		local slot = f.trinketSlots and f.trinketSlots[1]
+		truthy(slot, "trinket slot")
+		local lines = {}
+		GameTooltip.AddLine = function(_, text) lines[#lines + 1] = tostring(text) end
+		slot._scripts.OnEnter(slot)
+		local found = false
+		for _, line in ipairs(lines) do
+			if line:find("Explore Eastern Kingdoms or Explore Kalimdor", 1, true) then found = true end
+		end
+		truthy(found, "unlock line")
 	end)
 
 	test("taking a flight opens the deck and landing closes it", function()

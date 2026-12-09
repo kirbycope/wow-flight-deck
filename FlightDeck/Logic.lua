@@ -16,6 +16,15 @@ L.random = function(n) return math.random(n) end
 -- Called with (run, won) when a run ends. Core sets it to keep the lifetime stats.
 L.onRunEnd = nil
 
+-- Called with a trinket definition that carries legacy achievement ids; true lets it into the shop.
+-- Core sets it to ask the game. Left nil (the tests, the web demo), every such trinket stays locked.
+L.isUnlocked = nil
+
+function L.IsAvailable(def)
+	if not def.legacy then return true end
+	return L.isUnlocked ~= nil and L.isUnlocked(def) == true
+end
+
 L.HAND_SIZE = 8
 L.HANDS_PER_LEG = 4
 L.DISCARDS_PER_LEG = 3
@@ -495,7 +504,7 @@ end
 function L.RollShop(run)
 	local pool = {}
 	for _, id in ipairs(L.TRINKET_ORDER) do
-		if not L.HasTrinket(run, id) then pool[#pool + 1] = id end
+		if not L.HasTrinket(run, id) and L.IsAvailable(L.TRINKETS[id]) then pool[#pool + 1] = id end
 	end
 	L.Shuffle(pool)
 	local items = {}

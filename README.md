@@ -46,7 +46,22 @@ Targets are 300, 800, 2000, 5000, 11000, 20000, 35000 and 50000 for the Low Glid
 for the High Pass and x2 for the Storm Front. A-2-3-4-5 counts as a straight, and a run that wraps
 past the Ace does not.
 
-There are 18 trinkets, listed in [FlightDeck/Trinkets.lua](FlightDeck/Trinkets.lua).
+There are 19 trinkets, listed in [FlightDeck/Trinkets.lua](FlightDeck/Trinkets.lua).
+
+### Legacy unlocks
+
+One trinket is earned in the game rather than found. The **Cartographer's Spyglass** (+4 Mult for
+each different suit among the scored cards) never turns up in the shop until the account has
+completed either of two Legacy achievements: **Explore Eastern Kingdoms** (62353) or **Explore
+Kalimdor** (62355). Each asks for every map of that continent uncovered on a single character, but
+the Legacy system is account-wide, so once one character has it, the Spyglass is in the pool on all
+of them. Earning one in flight prints a line in chat saying the Spyglass can now appear, and its
+tooltip names the achievements that open it.
+
+Any trinket can be gated the same way by giving it `legacy = { achievement ids }` and an `unlock`
+line in `Trinkets.lua`. The rules ask `Logic.isUnlocked`, which `Core.lua` answers from
+`GetAchievementInfo`, so the tests and the web demo, which have no achievements, see such trinkets
+as locked. The web demo's `shop-legacy` scenario shows the Spyglass in stock.
 
 ## The look
 
@@ -240,6 +255,7 @@ client keeps `FlightDeckDB`.
 | --- | --- |
 | `shop` | The first roost: an empty trinket bag, two trinkets and a Tome, 9 silver |
 | `shop-busy` | Ante 4: three trinkets held, one item sold, one too dear, the reroll priced up |
+| `shop-legacy` | Explore Kalimdor earned, so the Cartographer's Spyglass is in stock |
 | `shop-rich` | 40 silver to spend, for buying and rerolling freely |
 | `play` | A hand on the table with two cards picked |
 | `play-fire` | Five cards picked against a target of 6, so playing them burns blue |

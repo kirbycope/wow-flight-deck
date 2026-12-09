@@ -189,6 +189,20 @@ def main():
                 and r.get("parent") in {s["id"] for s in slot}]
         check(not gone and silver == "7", f"Sell sells it ({silver} silver)")
 
+        page.select_option("#scenario", "shop-legacy")
+        settle()
+        click(button("Buy")["id"])
+        settle()
+        slot = [r for r in regions(lambda r: r.get("frame") and r.get("w") == 44 and r.get("h") == 44)]
+        glass = [r for r in data()["regions"] if r.get("visible") and str(r.get("texture", "")).endswith("INV_Misc_Spyglass_02")
+                 and r.get("parent") in {s["id"] for s in slot}]
+        check(len(glass) == 1, "the Legacy trinket can be bought")
+        if glass:
+            hover(glass[0]["parent"])
+            page.wait_for_timeout(300)
+            check(tip.is_visible() and "Explore Kalimdor" in tip.inner_text(), "its tooltip names the Legacy unlock")
+        shot("8-legacy")
+
         page.mouse.move(5, 5)
         page.keyboard.press("Escape")
         page.wait_for_timeout(300)

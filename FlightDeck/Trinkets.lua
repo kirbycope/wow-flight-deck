@@ -1,6 +1,8 @@
 -- Trinkets: passive bonuses bought in the shop between legs. Each definition is static; the
 -- instance saved in the run is just { id = "..." }, so state a trinket grows from lives in the run.
 -- onCard(ctx, inst, card) runs for every scored, ungrounded card; onHand(ctx, inst) once per hand.
+-- legacy = { achievement ids } keeps a trinket out of the shop until the account has earned any one
+-- of them in the game's Legacy system; unlock is the line its tooltip shows saying so.
 
 local _, ns = ...
 ns = ns or {}
@@ -142,4 +144,21 @@ add({
 	id = "black_lotus", name = "Black Lotus", icon = "INV_Misc_Herb_BlackLotus", cost = 10,
 	text = "x2 Mult.",
 	onHand = function(ctx, inst) timesMult(ctx, inst, 2) end,
+})
+
+add({
+	id = "cartographers_spyglass", name = "Cartographer's Spyglass", icon = "INV_Misc_Spyglass_02", cost = 6,
+	text = "+4 Mult for each different suit among the scored cards.",
+	legacy = { 62353, 62355 },
+	unlock = "Legacy: Explore Eastern Kingdoms or Explore Kalimdor",
+	onHand = function(ctx, inst)
+		local seen, n = {}, 0
+		for _, card in ipairs(ctx.scoring) do
+			if not seen[card.s] and not L.IsGrounded(ctx.run, card) then
+				seen[card.s] = true
+				n = n + 1
+			end
+		end
+		if n > 0 then addMult(ctx, inst, 4 * n) end
+	end,
 })
