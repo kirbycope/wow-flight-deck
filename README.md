@@ -16,10 +16,12 @@ cards from a 52-card deck.
   Kickers outside the hand add nothing.
 - Clearing a leg pays silver: 3, 4 or 5 for the leg, plus 1 per unused hand, plus 1 interest for
   every 5 silver you already hold (up to 5). Press **Cash out** to collect it.
-- Between legs you stop at a **roost**, whose shop sells two trinkets and a Tome. Rerolling costs 5 silver
+- Between legs you stop at a **roost**, whose shop sells two trinkets and a Tome. **Next Leg**
+  leaves it. Rerolling costs 5 silver
   and goes up by 1 each time.
 - **Trinkets** are passive bonuses, and you can hold five. They fire in slot order, so put the
-  flat +Mult ones before the xMult ones. Shift-click a trinket to sell it for half its price.
+  flat +Mult ones before the xMult ones. Click a trinket to pick it out, then its **Sell** button to sell it for half its
+  price, in a leg or in the shop. Shift-click sells at once.
 - A **Tome** raises one poker hand a level. Hover **Hand levels** to see every hand's
   current base.
 - **Options**, beside Hand levels, works in a leg and in the shop. It opens the Card Backs board,
@@ -101,7 +103,7 @@ The table moves like a card table:
   and replacements are dealt in.
 - **Sorting.** Cards slide to their new places instead of jumping.
 - **Playing.** The cards slide up to the table and the kickers dim. Then the hand scores one beat at
-  a time, in the order the rules apply it. Each scoring card hops and shows its "+10". A grounded
+  a time, in the order the rules apply it. Each scoring card hops, rocks side to side about its centre, and shows its "+10". A grounded
   card shakes. Each trinket that fires bounces in its slot and shows "+3 Mult", "+40 Chips" or
   "x2 Mult". The Chips x Mult readout on the left updates on every beat. The total pops up, the
   score counts up to it, and the played cards are swept away.
@@ -110,7 +112,7 @@ The table moves like a card table:
   light one by one before they chase. The shop's boards fade in over the felt and its items slide
   in, and a bought trinket flies into its slot in the bag. The lamps chase again on every buy and
   reroll. A Tome flies to the
-  **Hand levels** button. Taking off for the next leg shows its name, or the storm and what it
+  **Hand levels** button. Pressing **Next Leg** in the shop shows the leg's name, or the storm and what it
   does, before the deal.
 - **Fire.** When the running Chips x Mult reaches the leg's target, the readout catches fire,
   on the beat that crosses it. The further past the target the hand climbs, the hotter it burns,
@@ -163,6 +165,10 @@ tools/install.sh          # symlink, so edits here are live on the next /reload
 tools/install.sh --copy   # or copy the files
 ```
 
+Do not link while the CurseForge app manages Flight Deck. When it installs an update it deletes the
+old folder, and through a link that deletes the clone's own `FlightDeck/Media/`. Use `--copy`, or
+leave updates to the app.
+
 Set `WOW_ADDONS` to install somewhere else. The TOC targets interface 16001, the WoW Forever client.
 
 ## How flights are detected
@@ -183,7 +189,7 @@ opens the deck. `PLAYER_CONTROL_GAINED` checks again for the landing. `PLAYER_EN
 | `FlightDeck/Fire.lua` | The fire: a particle emitter with its own frame, shown only while it burns |
 | `FlightDeck/UI.lua` | The window. Each card on the table has its own frame, bound to that card |
 | `FlightDeck/Core.lua` | Flight events, SavedVariables (`FlightDeckDB`), slash command |
-| `FlightDeck/Media/` | Suit icons (`tools/make_suits.py`), flame and glow particles (`tools/make_fire.py`), card back layers: frame, patterns and medallion (`tools/make_backs.py`) |
+| `FlightDeck/Media/` | Suit icons (`tools/make_suits.py`), flame and glow particles (`tools/make_fire.py`), card back layers: frame, patterns and medallion (`tools/make_backs.py`), and the card face and its edge (`tools/make_cards.py`) |
 | `tests/` | The test suite and a stub of the WoW API |
 | `web/` | The browser demo: the page, the renderer and the Lua bridge (see below) |
 | `tools/screenshot.py`, `tools/screenshot/` | Draws the window to a PNG without the game (see below) |

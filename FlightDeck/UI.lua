@@ -52,7 +52,8 @@ local LAMP_OFF = { 0.3, 0.18, 0.08 }
 local frame
 local busy = false
 local choosing = false
-local optionsOpen = false -- the Card Backs board is open; it holds `busy` while it is
+local optionsOpen = false
+local sellSlot = nil -- the trinket slot picked out for selling, which shows the Sell button -- the Card Backs board is open; it holds `busy` while it is
 local selected = {}   -- [card] = true
 local cardFrames = {} -- [card] = frame
 local pool = {}
@@ -367,6 +368,21 @@ end
 -- Applies b.x, b.y (top left at scale 1), b.sc (scale about the centre) and b.sx (horizontal
 -- squash about the centre, for the flip). SetPoint offsets are in the frame's own scaled units,
 -- hence the division by sc.
+-- Lays out a card's face about its centre: squashed across by b.sx (a flip) and turned by b.rot
+-- (a wobble). A frame cannot rotate, so each part turns on its own and moves round the centre.
+local function layoutFace(b)
+	local sx = math.max(0.02, b.sx or 1)
+	local rot = b.rot or 0
+	local c, s = math.cos(rot), math.sin(rot)
+	for _, part in ipairs(b.faceParts) do
+		local x, y = part.x * sx, part.y
+		part.r:ClearAllPoints()
+		part.r:SetPoint("CENTER", b, "CENTER", x * c - y * s, x * s + y * c)
+		if part.squash then part.r:SetSize(part.w * sx, part.h) end
+		part.r:SetRotation((part.turn or 0) + rot)
+	end
+end
+
 local function place(b)
 	local sc = math.max(0.05, b.sc or 1)
 	local sx = math.max(0.02, b.sx or 1)
@@ -376,6 +392,7 @@ local function place(b)
 	local top = b.y - CARD_H / 2 + CARD_H * sc / 2
 	b:ClearAllPoints()
 	b:SetPoint("TOPLEFT", frame.table, "TOPLEFT", left / sc, top / sc)
+	if b.faceParts then layoutFace(b) end
 end
 
 local function SetFaceUp(b, up)
@@ -384,14 +401,15 @@ local function SetFaceUp(b, up)
 	b.rank:SetShown(up)
 	b.rankLow:SetShown(up)
 	b.small:SetShown(up)
+	b.smallLow:SetShown(up)
 	b.big:SetShown(up)
 end
 
 local function SetBorder(b)
 	if b.card and selected[b.card] then
-		b:SetBackdropBorderColor(GOLD[1], GOLD[2], GOLD[3], 1)
+		b.edge:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
 	else
-		b:SetBackdropBorderColor(0.3, 0.3, 0.3, 1)
+		b.edge:SetVertexColor(0.3, 0.3, 0.3)
 	end
 end
 
@@ -405,10 +423,12 @@ local function SetCard(b, card, grounded)
 	b.rankLow:SetTextColor(c[1], c[2], c[3])
 	b.small:SetTexture(SUIT_TEX[card.s])
 	b.small:SetVertexColor(c[1], c[2], c[3])
+	b.smallLow:SetTexture(SUIT_TEX[card.s])
+	b.smallLow:SetVertexColor(c[1], c[2], c[3])
 	b.big:SetTexture(SUIT_TEX[card.s])
 	b.big:SetVertexColor(c[1], c[2], c[3])
 	local face = grounded and CARD_GROUNDED or CARD_FACE
-	b:SetBackdropColor(face[1], face[2], face[3], 1)
+	b.face:SetVertexColor(face[1], face[2], face[3])
 	b.grounded = grounded
 	SetBorder(b)
 end
@@ -417,26 +437,40 @@ local OnCardClick, OnCardEnter, OnCardLeave
 local RefreshPanels
 
 local function CreateCard(parent)
-	local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(CARD_W, CARD_H)
-	b:SetBackdrop({
-		bgFile = WHITE,
-		edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-		edgeSize = 12,
-		insets = { left = 3, right = 3, top = 3, bottom = 3 },
-	})
-	b.rank = b:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	b.rank:SetPoint("TOPLEFT", 7, -6)
-	b.rank:SetShadowOffset(0, 0)
+	-- The face and its edge are textures (tools/make_cards.py), not a backdrop, so they can turn.
+	b.face = b:CreateTexture(nil, "BACKGROUND")
+	b.face:SetTexture(MEDIA .. "card_face")
+	b.edge = b:CreateTexture(nil, "BORDER")
+	b.edge:SetTexture(MEDIA .. "card_edge")
+	local function index(fs)
+		fs:SetSize(26, 18)
+		fs:SetJustifyH("LEFT")
+		fs:SetJustifyV("TOP")
+		fs:SetShadowOffset(0, 0)
+		return fs
+	end
+	b.rank = index(b:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"))
 	b.small = b:CreateTexture(nil, "OVERLAY")
-	b.small:SetSize(14, 14)
-	b.small:SetPoint("TOPLEFT", 8, -26)
+	b.small:SetSize(12, 12)
+	-- The pip sits in the middle of the face, like a real card's.
 	b.big = b:CreateTexture(nil, "ARTWORK")
-	b.big:SetSize(34, 34)
-	b.big:SetPoint("CENTER", 5, -10)
-	b.rankLow = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	b.rankLow:SetPoint("BOTTOMRIGHT", -7, 6)
-	b.rankLow:SetShadowOffset(0, 0)
+	b.big:SetSize(26, 26)
+	-- The bottom corner repeats the top one turned upside down, so the card reads the same both ways.
+	b.rankLow = index(b:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"))
+	b.smallLow = b:CreateTexture(nil, "OVERLAY")
+	b.smallLow:SetSize(12, 12)
+	-- Where each part sits, as an offset from the card's centre (y up), and how it is turned.
+	b.faceParts = {
+		{ r = b.face, x = 0, y = 0, w = CARD_W, h = CARD_H, squash = true },
+		{ r = b.edge, x = 0, y = 0, w = CARD_W, h = CARD_H, squash = true },
+		{ r = b.rank, x = -12, y = 31 },
+		{ r = b.small, x = -18, y = 15 },
+		{ r = b.big, x = 0, y = 0 },
+		{ r = b.rankLow, x = 12, y = -31, turn = math.pi },
+		{ r = b.smallLow, x = 18, y = -15, turn = math.pi },
+	}
 	b.backParts = BuildBack(b, 3)
 	b:SetScript("OnClick", function(self) OnCardClick(self) end)
 	b:SetScript("OnEnter", function(self) OnCardEnter(self) end)
@@ -466,6 +500,8 @@ local function Release(b)
 	A.Cancel(b.moveTw)
 	A.Cancel(b.fadeTw)
 	A.Cancel(b.flipTw)
+	A.Cancel(b.wobbleTw)
+	b.wobbleTw, b.rot = nil, 0
 	if b.card and cardFrames[b.card] == b then cardFrames[b.card] = nil end
 	if hovered == b then hovered = nil end
 	b.card = nil
@@ -541,13 +577,44 @@ local function Bump(b, height, dur, delay)
 		end })
 end
 
-local function Shake(b)
-	local base
-	A.Tween(0.3, function(_, p)
-		b.x = base + 5 * math.sin(p * math.pi * 6) * (1 - p)
+-- A side-to-side shake that dies away: a big one for a grounded card, a little one as a card scores.
+-- A second shake on a card still shaking starts from where it rests, like Bump.
+local function Shake(b, amp, dur)
+	local tw
+	tw = A.Tween(dur or 0.3, function(_, p)
+		b.x = b.shakeBase + (amp or 5) * math.sin(p * math.pi * 6) * (1 - p)
 		place(b)
-	end, { ease = "linear", onStart = function() base = b.x end,
-		onDone = function() b.x = base place(b) end })
+	end, { ease = "linear",
+		onStart = function()
+			if b.shakeTw then
+				A.Cancel(b.shakeTw)
+			else
+				b.shakeBase = b.x
+			end
+			b.shakeTw = tw
+		end,
+		onDone = function()
+			b.x = b.shakeBase
+			b.shakeTw, b.shakeBase = nil, nil
+			place(b)
+		end })
+end
+
+-- A little rotating shake as a card scores: it rocks one way and the other and settles square.
+local function Wobble(b, amp, dur)
+	local tw
+	tw = A.Tween(dur or 0.4, function(_, p)
+		b.rot = (amp or 0.14) * math.sin(p * math.pi * 4) * (1 - p)
+		place(b)
+	end, { ease = "linear",
+		onStart = function()
+			if b.wobbleTw then A.Cancel(b.wobbleTw) end
+			b.wobbleTw = tw
+		end,
+		onDone = function()
+			b.rot, b.wobbleTw = 0, nil
+			place(b)
+		end })
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -735,8 +802,14 @@ end
 
 -- Every change of `busy` goes through here, so the Options button greys out while the table is
 -- tied up (an animation, the cash-out, an open board) and lights again when it is free.
+local RefreshSell
+
 local function setBusy(v)
 	busy = v
+	if v and sellSlot then
+		sellSlot = nil
+		if RefreshSell then RefreshSell() end
+	end
 	local r = frame and frame.optionsButton and run()
 	if r then frame.optionsButton:SetEnabled(not v and (r.phase == "play" or r.phase == "shop")) end
 end
@@ -808,6 +881,7 @@ local function ShowStep(result, st)
 			local cx, cy = b.x + CARD_W / 2, b.y + 14
 			if st.kind == "card" then
 				Bump(b)
+				Wobble(b)
 				Float("+" .. st.chips, CHIP_BLUE, cx, cy)
 				sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
 			else
@@ -1220,26 +1294,73 @@ local function TrinketTooltip(self)
 	GameTooltip:AddLine(def.name, 1, 0.82, 0)
 	GameTooltip:AddLine(def.text, 1, 1, 1, true)
 	if def.current then GameTooltip:AddLine("Currently " .. def.current(run()), 0.5, 1, 0.5) end
-	GameTooltip:AddLine("Shift-click to sell for " .. L.SellValue(self.inst) .. " silver.", 0.6, 0.6, 0.6)
+	GameTooltip:AddLine("Click to sell for " .. L.SellValue(self.inst) .. " silver.", 0.6, 0.6, 0.6)
 	GameTooltip:Show()
 end
 
-local function OnTrinketClick(self)
-	if busy or not self.inst or not IsShiftKeyDown() then return end
-	local def = L.TRINKETS[self.inst.id]
-	local value = L.SellValue(self.inst)
+-- Selling works like a joker in Balatro: click a trinket to pick it out and a Sell button with its
+-- price appears under it; click the trinket again to put it back. Shift-click sells at once.
+function RefreshSell()
+	if not frame then return end
 	local r = run()
-	if not L.Sell(r, self.index) then return end
+	local slot = sellSlot and frame.trinketSlots[sellSlot]
+	if slot and not (slot.inst and (r.phase == "play" or r.phase == "shop")) then
+		sellSlot, slot = nil, nil
+	end
+	for i, sl in ipairs(frame.trinketSlots) do
+		if i == sellSlot then
+			sl:SetBackdropBorderColor(GOLD[1], GOLD[2], GOLD[3], 1)
+		else
+			sl:SetBackdropBorderColor(GILT_DIM[1], GILT_DIM[2], GILT_DIM[3], 1)
+		end
+	end
+	local b = frame.sellButton
+	if slot then
+		b:SetText("Sell  " .. L.SellValue(slot.inst) .. " silver")
+		b:ClearAllPoints()
+		b:SetPoint("TOP", slot, "BOTTOM", 0, -4)
+		b:Show()
+	else
+		b:Hide()
+	end
+end
+
+local function SellTrinket(index)
+	local slot = frame.trinketSlots[index]
+	local inst = slot and slot.inst
+	if busy or not inst then return end
+	local def = L.TRINKETS[inst.id]
+	local value = L.SellValue(inst)
+	if not L.Sell(run(), index) then return end
 	GameTooltip:Hide()
+	sellSlot = nil
+	RefreshSell()
 	setBusy(true)
 	sound("LOOT_WINDOW_COIN_SOUND")
 	UI.Message("Sold " .. (def and def.name or "trinket") .. " for " .. value .. " silver.", 0.8, 0.8, 0.8)
-	local x, y = slotCentre(self.index)
+	local x, y = slotCentre(index)
 	Float("+" .. value .. " silver", { 0.85, 0.85, 0.85 }, x, y, 14)
-	A.Fade(self.icon, 1, 0, 0.25, { onDone = function()
-		self.icon:SetAlpha(1)
+	A.Fade(slot.icon, 1, 0, 0.25, { onDone = function()
+		slot.icon:SetAlpha(1)
 		finish()
 	end })
+end
+
+local function OnTrinketClick(self)
+	if busy or not self.inst then return end
+	local r = run()
+	if r.phase ~= "play" and r.phase ~= "shop" then return end
+	if IsShiftKeyDown() then
+		SellTrinket(self.index)
+		return
+	end
+	sellSlot = (sellSlot ~= self.index) and self.index or nil
+	sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
+	RefreshSell()
+end
+
+function UI.SellPicked()
+	if sellSlot then SellTrinket(sellSlot) end
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -1254,6 +1375,7 @@ function UI.NewRun()
 	choosing = false
 	optionsOpen = false
 	cashing = false
+	sellSlot = nil
 	if not frame then return end
 	frame.backsPanel:Hide()
 	frame.options:Hide()
@@ -1442,6 +1564,11 @@ local function BuildTrinkets(f)
 		s:SetScript("OnClick", OnTrinketClick)
 		f.trinketSlots[i] = s
 	end
+	-- Above the shop and the table's boards, so it shows wherever the trinket row does.
+	f.sellButton = button(f, "Sell", 104, function() UI.SellPicked() end)
+	f.sellButton:SetHeight(20)
+	f.sellButton:SetFrameLevel(f:GetFrameLevel() + 36)
+	f.sellButton:Hide()
 end
 
 local function BuildTable(f)
@@ -1561,7 +1688,7 @@ local function BuildShop(f)
 	s.next:SetPoint("BOTTOMRIGHT", -8, 34)
 	s.hint = s:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	s.hint:SetPoint("BOTTOM", 0, 64)
-	s.hint:SetText("Shift-click a trinket above to sell it.")
+	s.hint:SetText("Click a trinket above to sell it.")
 	s:Hide()
 end
 
@@ -2039,6 +2166,7 @@ local function RefreshTrinkets(r)
 			slot.icon:Hide()
 		end
 	end
+	RefreshSell()
 end
 
 -- Snaps the hand to the run, or deals it if the table is empty (a new leg, a new run, the first
@@ -2143,7 +2271,7 @@ local function RefreshShop(r)
 	end
 	s.reroll:SetText("Reroll  (" .. r.rerollCost .. " silver)")
 	s.reroll:SetEnabled(r.silver >= r.rerollCost)
-	s.next:SetText("Take off: " .. L.LegName(r))
+	s.next:SetText("Next Leg")
 end
 
 local function RefreshEnd(r)

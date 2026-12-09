@@ -538,7 +538,7 @@ do
 	end)
 
 	test("the suit textures exist", function()
-		for _, s in ipairs({ "spade", "heart", "club", "diamond", "flame", "glow" }) do
+		for _, s in ipairs({ "spade", "heart", "club", "diamond", "flame", "glow", "card_face", "card_edge" }) do
 			local f = io.open("FlightDeck/Media/" .. s .. ".tga", "rb")
 			truthy(f, s)
 			f:close()
@@ -733,6 +733,7 @@ do
 		truthy(f.shop:IsShown(), "shop shown after cashing out")
 		eq(ns.UI.CardCount(), 0, "the table is cleared for the roost")
 		truthy(f.sign:IsShown(), "the SHOP sign hangs over the left panel")
+		eq(f.shop.next:GetText(), "Next Leg", "the way out of the shop says where it goes")
 		truthy(not f.scoreText:IsVisible() and not f.targetText:IsVisible(), "the last leg's numbers are put away")
 		eq(f.nextText:GetText(), ns.Logic.LegName(run), "the sign names the next leg")
 		local function lit()
@@ -856,6 +857,93 @@ do
 		truthy(f.backsPanel:IsShown(), "/flightdeck backs opens it too")
 		ns.UI.Hide()
 		truthy(not ns.UI.IsChoosingBack() and not ns.UI.IsBusy(), "closing the window closes the board")
+	end)
+
+	test("a card face reads both ways up, and a scoring card rocks about its centre", function()
+		local ns = loadAddon()
+		SlashCmdList.FLIGHTDECK("")
+		wow.runTimers()
+		local run = ns.Core.GetRun()
+		local card = run.round.hand[1]
+		local b = ns.UI.CardFrame(card)
+		local name = ns.Logic.RankName(card.r)
+		eq(b.rank:GetText(), name)
+		eq(b.rankLow:GetText(), name, "the bottom corner repeats the rank")
+		eq(b.rankLow:GetRotation(), math.pi, "turned upside down")
+		eq(b.smallLow:GetRotation(), math.pi, "with its suit")
+		truthy(b.smallLow:IsShown() and b.small:IsShown(), "both corners show the suit")
+		eq(b.face:GetRotation(), 0, "a resting card sits square")
+
+		-- Playing it: the face turns while it scores, every part by the same angle, then squares up.
+		run.round.target = 1e9
+		click(ns, run, 1)
+		FlightDeckFrame.playButton:Click()
+		local turned, together = 0, true
+		for _ = 1, 150 do
+			wow.step(1 / 30)
+			local rot = b.rot or 0
+			if math.abs(rot) > math.abs(turned) then turned = rot end
+			if math.abs(b.face:GetRotation() - rot) > 1e-9 or math.abs(b.rankLow:GetRotation() - (math.pi + rot)) > 1e-9 then
+				together = false
+			end
+		end
+		truthy(math.abs(turned) > 0.05, "the card rocks as it scores (" .. turned .. " rad)")
+		truthy(math.abs(turned) < 0.3, "a little, not a spin")
+		truthy(together, "the face, edge and corners turn together")
+		wow.runTimers()
+		eq(b.rot or 0, 0, "and settles square")
+		truthy(b.wobbleTw == nil)
+	end)
+
+	test("clicking a trinket picks it out and its Sell button sells it, in a leg and in the shop", function()
+		local ns = loadAddon()
+		SlashCmdList.FLIGHTDECK("")
+		wow.runTimers()
+		local f = FlightDeckFrame
+		local run = ns.Core.GetRun()
+		run.trinkets = { { id = "lucky_copper" }, { id = "ruby_pendant" } }
+		run.silver = 4
+		ns.UI.Refresh()
+		local value = ns.Logic.SellValue(run.trinkets[2])
+
+		truthy(not f.sellButton:IsShown(), "no Sell button until a trinket is picked")
+		f.trinketSlots[2]:Click()
+		truthy(f.sellButton:IsShown(), "clicking a trinket shows Sell")
+		eq(f.sellButton:GetText(), "Sell  " .. value .. " silver", "with its price")
+		eq(#run.trinkets, 2, "a plain click sells nothing")
+		f.trinketSlots[2]:Click()
+		truthy(not f.sellButton:IsShown(), "clicking it again puts it back")
+		f.trinketSlots[3]:Click()
+		truthy(not f.sellButton:IsShown(), "an empty slot has nothing to sell")
+
+		f.trinketSlots[2]:Click()
+		f.sellButton:Click()
+		wow.runTimers()
+		eq(#run.trinkets, 1, "Sell sells it in a leg")
+		eq(run.trinkets[1].id, "lucky_copper", "the right one")
+		eq(run.silver, 4 + value)
+		truthy(not f.sellButton:IsShown(), "and the button goes")
+
+		-- Playing a hand puts the pick away.
+		f.trinketSlots[1]:Click()
+		click(ns, run, 1)
+		f.playButton:Click()
+		truthy(not f.sellButton:IsShown(), "playing a hand drops the pick")
+		run.round.target = 1
+		wow.runTimers()
+		if run.phase == "play" then
+			click(ns, run, 1)
+			f.playButton:Click()
+			wow.runTimers()
+		end
+		eq(run.phase, "shop")
+		f.cashOut.button:Click()
+		wow.runTimers()
+		f.trinketSlots[1]:Click()
+		truthy(f.sellButton:IsShown(), "it works in the shop")
+		f.sellButton:Click()
+		wow.runTimers()
+		eq(#run.trinkets, 0, "and sells there")
 	end)
 
 	test("Options reaches the card backs and a new run, in a leg and in the shop", function()

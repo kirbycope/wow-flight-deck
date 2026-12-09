@@ -81,6 +81,8 @@ function Widget:IsEnabled() return self._enabled end
 function Widget:SetText(t) self._text = t end
 function Widget:GetText() return self._text end
 function Widget:SetTexture(t) self._texture = t end
+function Widget:SetRotation(r) self._rotation = r end
+function Widget:GetRotation() return self._rotation or 0 end
 function Widget:GetTexture() return self._texture end
 function Widget:SetAlpha(a) self._alpha = a end
 function Widget:GetAlpha() return self._alpha end
