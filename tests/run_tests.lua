@@ -575,7 +575,7 @@ do
 	end)
 
 	test("the suit textures exist", function()
-		for _, s in ipairs({ "spade", "heart", "club", "diamond", "flame", "glow", "card_face", "card_edge" }) do
+		for _, s in ipairs({ "spade", "heart", "club", "diamond", "spade_low", "heart_low", "club_low", "diamond_low", "flame", "glow", "card_face", "card_edge" }) do
 			local f = io.open("FlightDeck/Media/" .. s .. ".tga", "rb")
 			truthy(f, s)
 			f:close()
@@ -953,7 +953,17 @@ do
 		eq(b.rank:GetText(), name)
 		eq(b.rankLow:GetText(), name, "the bottom corner repeats the rank")
 		eq(b.rankLow:GetRotation(), math.pi, "turned upside down")
-		eq(b.smallLow:GetRotation(), math.pi, "with its suit")
+		-- The client turns a FontString about its top-left corner, so each index is anchored by that
+		-- corner: the top one where it reads, the bottom one where a half turn brings it into place.
+		local p = b.rank._point
+		truthy(p[1] == "TOPLEFT" and p[3] == "CENTER", "the top rank hangs by its top-left")
+		truthy(math.abs(p[4] + 25) < 1e-9 and math.abs(p[5] - 40) < 1e-9, "top rank corner " .. p[4] .. "," .. p[5])
+		p = b.rankLow._point
+		truthy(p[1] == "TOPLEFT" and math.abs(p[4] - 25) < 1e-9 and math.abs(p[5] + 40) < 1e-9,
+			"bottom rank corner " .. p[4] .. "," .. p[5])
+		-- The bottom suit is drawn upside down rather than turned, which the client would undo.
+		eq(b.smallLow:GetTexture(), b.small:GetTexture() .. "_low", "the bottom corner's suit is the upside-down one")
+		eq(b.smallLow:GetRotation(), 0, "and needs no turn")
 		truthy(b.smallLow:IsShown() and b.small:IsShown(), "both corners show the suit")
 		eq(b.face:GetRotation(), 0, "a resting card sits square")
 
@@ -966,7 +976,8 @@ do
 			wow.step(1 / 30)
 			local rot = b.rot or 0
 			if math.abs(rot) > math.abs(turned) then turned = rot end
-			if math.abs(b.face:GetRotation() - rot) > 1e-9 or math.abs(b.rankLow:GetRotation() - (math.pi + rot)) > 1e-9 then
+			if math.abs(b.face:GetRotation() - rot) > 1e-9 or math.abs(b.rankLow:GetRotation() - (math.pi + rot)) > 1e-9
+				or math.abs(b.smallLow:GetRotation() - rot) > 1e-9 then
 				together = false
 			end
 		end

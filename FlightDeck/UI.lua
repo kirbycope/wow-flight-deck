@@ -13,6 +13,9 @@ ns.UI = UI
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local SUIT_TEX = { MEDIA .. "spade", MEDIA .. "heart", MEDIA .. "club", MEDIA .. "diamond" }
+-- The same suits drawn upside down, for a card's bottom corner. Baked rather than turned, because
+-- the client drops a texture's rotation whenever its file is set again.
+local SUIT_TEX_LOW = { MEDIA .. "spade_low", MEDIA .. "heart_low", MEDIA .. "club_low", MEDIA .. "diamond_low" }
 local SUIT_COLOR = {
 	{ 0.10, 0.10, 0.14 },
 	{ 0.80, 0.10, 0.12 },
@@ -376,10 +379,20 @@ local function layoutFace(b)
 	local c, s = math.cos(rot), math.sin(rot)
 	for _, part in ipairs(b.faceParts) do
 		local x, y = part.x * sx, part.y
+		local cx, cy = x * c - y * s, x * s + y * c
+		local turn = (part.turn or 0) + rot
 		part.r:ClearAllPoints()
-		part.r:SetPoint("CENTER", b, "CENTER", x * c - y * s, x * s + y * c)
+		if part.text then
+			-- The client turns a FontString about its top-left corner, not its centre, so anchor that
+			-- corner where it has to be for the turned box to come out centred on (cx, cy).
+			local hw, hh = part.text[1] / 2, part.text[2] / 2
+			local tc, ts = math.cos(turn), math.sin(turn)
+			part.r:SetPoint("TOPLEFT", b, "CENTER", cx - (hw * tc + hh * ts), cy - (hw * ts - hh * tc))
+		else
+			part.r:SetPoint("CENTER", b, "CENTER", cx, cy)
+		end
 		if part.squash then part.r:SetSize(part.w * sx, part.h) end
-		part.r:SetRotation((part.turn or 0) + rot)
+		part.r:SetRotation(turn)
 	end
 end
 
@@ -423,10 +436,11 @@ local function SetCard(b, card, grounded)
 	b.rankLow:SetTextColor(c[1], c[2], c[3])
 	b.small:SetTexture(SUIT_TEX[card.s])
 	b.small:SetVertexColor(c[1], c[2], c[3])
-	b.smallLow:SetTexture(SUIT_TEX[card.s])
+	b.smallLow:SetTexture(SUIT_TEX_LOW[card.s])
 	b.smallLow:SetVertexColor(c[1], c[2], c[3])
 	b.big:SetTexture(SUIT_TEX[card.s])
 	b.big:SetVertexColor(c[1], c[2], c[3])
+	if b.faceParts then layoutFace(b) end
 	local face = grounded and CARD_GROUNDED or CARD_FACE
 	b.face:SetVertexColor(face[1], face[2], face[3])
 	b.grounded = grounded
@@ -444,8 +458,9 @@ local function CreateCard(parent)
 	b.face:SetTexture(MEDIA .. "card_face")
 	b.edge = b:CreateTexture(nil, "BORDER")
 	b.edge:SetTexture(MEDIA .. "card_edge")
+	local INDEX_W, INDEX_H = 26, 18
 	local function index(fs)
-		fs:SetSize(26, 18)
+		fs:SetSize(INDEX_W, INDEX_H)
 		fs:SetJustifyH("LEFT")
 		fs:SetJustifyV("TOP")
 		fs:SetShadowOffset(0, 0)
@@ -465,11 +480,11 @@ local function CreateCard(parent)
 	b.faceParts = {
 		{ r = b.face, x = 0, y = 0, w = CARD_W, h = CARD_H, squash = true },
 		{ r = b.edge, x = 0, y = 0, w = CARD_W, h = CARD_H, squash = true },
-		{ r = b.rank, x = -12, y = 31 },
+		{ r = b.rank, x = -12, y = 31, text = { INDEX_W, INDEX_H } },
 		{ r = b.small, x = -18, y = 15 },
 		{ r = b.big, x = 0, y = 0 },
-		{ r = b.rankLow, x = 12, y = -31, turn = math.pi },
-		{ r = b.smallLow, x = 18, y = -15, turn = math.pi },
+		{ r = b.rankLow, x = 12, y = -31, turn = math.pi, text = { INDEX_W, INDEX_H } },
+		{ r = b.smallLow, x = 18, y = -15 },
 	}
 	b.backParts = BuildBack(b, 3)
 	b:SetScript("OnClick", function(self) OnCardClick(self) end)

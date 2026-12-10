@@ -259,8 +259,12 @@
 			}
 
 			// SetRotation turns a texture or a line of text about its centre; WoW counts anticlockwise.
+			// Textures turn about their centre. FontStrings turn about their top-left corner, as they
+			// do in the client.
 			function spin(r) {
-				return r.rotation ? `transform:rotate(${-r.rotation}rad);` : "";
+				if (!r.rotation) return "";
+				const origin = r.kind === "FontString" ? "transform-origin:0 0;" : "";
+				return `${origin}transform:rotate(${-r.rotation}rad);`;
 			}
 
 			function hookInput(el, r) {

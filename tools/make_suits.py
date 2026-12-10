@@ -69,6 +69,11 @@ def main():
         path = OUT / f"{name}.tga"
         img.save(path)
         print(path)
+        # Upside down, for a card's bottom corner: the client loses a texture's rotation whenever
+        # its file is set again, so the turn is baked in.
+        low = OUT / f"{name}_low.tga"
+        img.rotate(180).save(low)
+        print(low)
 
 
 if __name__ == "__main__":
