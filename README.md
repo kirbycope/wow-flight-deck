@@ -164,6 +164,11 @@ Clicks are ignored while cards are moving. `/flightdeck speed fast` halves every
 
 Drag the window to move it. Escape closes it.
 
+The minimap button is off until you turn it on: Options, AddOns, Flight Deck, **Show minimap
+button**. Left-click opens or closes the deck, right-click opens that options page, and dragging moves it round
+the edge of the map. The setting and the button's position are saved in `FlightDeckDB`.
+Its icon, like the one in the AddOns list, is the CurseForge avatar.
+
 ## Install
 
 Download `FlightDeck-<version>-forever.zip` from the
@@ -204,7 +209,8 @@ opens the deck. `PLAYER_CONTROL_GAINED` checks again for the landing. `PLAYER_EN
 | `FlightDeck/Fire.lua` | The fire: a particle emitter with its own frame, shown only while it burns |
 | `FlightDeck/UI.lua` | The window. Each card on the table has its own frame, bound to that card |
 | `FlightDeck/Core.lua` | Flight events, SavedVariables (`FlightDeckDB`), slash command |
-| `FlightDeck/Media/` | Suit icons (`tools/make_suits.py`), flame and glow particles (`tools/make_fire.py`), card back layers: frame, patterns and medallion (`tools/make_backs.py`), and the card face and its edge (`tools/make_cards.py`) |
+| `FlightDeck/Minimap.lua` | The minimap button and its checkbox in Options, AddOns (the client's Settings API). Crosstalk and WoDoom carry the same code |
+| `FlightDeck/Media/` | Suit icons (`tools/make_suits.py`), flame and glow particles (`tools/make_fire.py`), card back layers: frame, patterns and medallion (`tools/make_backs.py`), the card face and its edge (`tools/make_cards.py`), and the AddOns list and minimap button icons (`tools/make_icon.py`, from the CurseForge avatar `tools/card-joker.svg`) |
 | `tests/` | The test suite and a stub of the WoW API |
 | `web/` | The browser demo: the page, the renderer and the Lua bridge (see below) |
 | `tools/screenshot.py`, `tools/screenshot/` | Draws the window to a PNG without the game (see below) |

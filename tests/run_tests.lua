@@ -561,7 +561,7 @@ do
 		for line in io.lines("FlightDeck/FlightDeck.toc") do
 			if line:match("%.lua$") then listed[line] = true end
 		end
-		for _, f in ipairs({ "Logic.lua", "Trinkets.lua", "Anim.lua", "Fire.lua", "UI.lua", "Core.lua" }) do
+		for _, f in ipairs({ "Logic.lua", "Trinkets.lua", "Anim.lua", "Fire.lua", "UI.lua", "Core.lua", "Minimap.lua" }) do
 			truthy(listed[f], f)
 		end
 	end)
@@ -580,6 +580,50 @@ do
 			truthy(f, s)
 			f:close()
 		end
+	end)
+
+	test("the AddOns list icon is the CurseForge avatar, a 64x64 32-bit TGA in Media", function()
+		local icon
+		for line in io.lines("FlightDeck/FlightDeck.toc") do
+			icon = icon or line:match("^## IconTexture: (.+)$")
+		end
+		eq(icon, "Interface\\AddOns\\FlightDeck\\Media\\icon")
+		local f = assert(io.open("FlightDeck/Media/icon.tga", "rb"))
+		local h = f:read(18)
+		f:close()
+		eq(h:byte(13) + h:byte(14) * 256, 64, "width")
+		eq(h:byte(15) + h:byte(16) * 256, 64, "height")
+		eq(h:byte(17), 32, "bits per pixel")
+	end)
+
+	test("the options page has a minimap checkbox that starts off, and no button is made", function()
+		loadAddon()
+		eq(#wow.settings.categories, 1)
+		eq(wow.settings.categories[1].name, "Flight Deck")
+		local setting = wow.settings.checkboxes[1].setting
+		eq(setting.name, "Show minimap button")
+		eq(setting.default, false)
+		eq(setting:GetValue(), false)
+		eq(FlightDeckMinimapButton, nil)
+		truthy(io.open("FlightDeck/Media/minimap.tga", "rb"), "the button's icon")
+	end)
+
+	test("ticking the box shows the minimap button, and left-click opens and closes the deck", function()
+		local ns = loadAddon()
+		wow.settings.checkboxes[1].setting:SetValue(true)
+		local b = FlightDeckMinimapButton
+		truthy(b:IsShown())
+		truthy(FlightDeckDB.minimap.show, "saved")
+		eq(b._parent, Minimap)
+		local p = b._point
+		truthy(math.abs(p[4] - math.cos(math.rad(225)) * 75) < 0.01 and math.abs(p[5] - math.sin(math.rad(225)) * 75) < 0.01, "at 225 degrees")
+		local shown = ns.UI.IsShown()
+		b._scripts.OnClick(b, "LeftButton")
+		eq(ns.UI.IsShown(), not shown, "left-click toggles the deck")
+		b._scripts.OnClick(b, "RightButton")
+		eq(wow.settings.opened, "Flight Deck")
+		wow.settings.checkboxes[1].setting:SetValue(false)
+		truthy(not b:IsShown())
 	end)
 
 	test("the game's Legacy achievements unlock the Spyglass", function()
