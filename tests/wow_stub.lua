@@ -81,6 +81,7 @@ function Widget:IsEnabled() return self._enabled end
 function Widget:SetText(t) self._text = t end
 function Widget:GetText() return self._text end
 function Widget:SetTexture(t) self._texture = t end
+function Widget:SetDesaturated(d) self._desaturated = d end
 function Widget:SetRotation(r) self._rotation = r end
 function Widget:GetRotation() return self._rotation or 0 end
 function Widget:GetTexture() return self._texture end
@@ -109,6 +110,31 @@ function M.reset()
 	_G.UIParent = new("Frame", nil, "UIParent")
 	_G.UIParent._w, _G.UIParent._h = 1920, 1080
 	_G.GameTooltip = new("GameTooltip", nil, "GameTooltip")
+	-- A 140 pixel minimap centred at (1000, 700), and the parts of the Settings API the minimap
+	-- button's options page uses, recorded in M.settings.
+	_G.Minimap = new("Frame", nil, "Minimap")
+	_G.Minimap._w, _G.Minimap._h = 140, 140
+	_G.Minimap.GetCenter = function() return 1000, 700 end
+	_G.Minimap.GetEffectiveScale = function() return 1 end
+	_G.FlightDeckMinimapButton = nil
+	M.cursor = { 1000, 700 }
+	_G.GetCursorPosition = function() return M.cursor[1], M.cursor[2] end
+	M.settings = { categories = {}, checkboxes = {} }
+	_G.Settings = {
+		VarType = { Boolean = "boolean", String = "string", Number = "number" },
+		RegisterVerticalLayoutCategory = function(name)
+			return { name = name, GetID = function() return name end }, {}
+		end,
+		RegisterProxySetting = function(cat, variable, varType, name, default, get, set)
+			return { variable = variable, varType = varType, name = name, default = default,
+				GetValue = function() return get() end, SetValue = function(_, v) set(v) end }
+		end,
+		CreateCheckbox = function(cat, setting, tooltip)
+			table.insert(M.settings.checkboxes, { category = cat, setting = setting, tooltip = tooltip })
+		end,
+		RegisterAddOnCategory = function(cat) table.insert(M.settings.categories, cat) end,
+		OpenToCategory = function(id) M.settings.opened = id end,
+	}
 	_G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) table.insert(M.chat, msg) end }
 	_G.SOUNDKIT = setmetatable({}, { __index = function() return 1 end })
 	_G.PlaySound = noop

@@ -158,9 +158,19 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		db = FlightDeckDB
 		db.settings = fill(db.settings or {}, DEFAULT_SETTINGS)
 		db.stats = fill(db.stats or {}, DEFAULT_STATS)
+		db.minimap = fill(db.minimap or {}, { show = false, angle = 225 })
 		if not SPEEDS[db.settings.speed] then db.settings.speed = "normal" end
 		A.speed = SPEEDS[db.settings.speed]
 		events:UnregisterEvent("ADDON_LOADED")
+		ns.MinimapButton.Setup({
+			title = "Flight Deck",
+			variable = "FLIGHTDECK_MINIMAP_BUTTON",
+			frame = "FlightDeckMinimapButton",
+			icon = "Interface\\AddOns\\" .. ADDON .. "\\Media\\minimap",
+			saved = function() return db.minimap end,
+			onClick = function() UI.Toggle() end,
+			leftClick = "open or close the deck",
+		})
 	elseif event == "PLAYER_CONTROL_LOST" then
 		C_Timer.After(0.5, Core.CheckTaxi)
 		C_Timer.After(2.0, Core.CheckTaxi)
