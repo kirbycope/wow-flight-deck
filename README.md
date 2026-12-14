@@ -209,7 +209,7 @@ opens the deck. `PLAYER_CONTROL_GAINED` checks again for the landing. `PLAYER_EN
 | `FlightDeck/Fire.lua` | The fire: a particle emitter with its own frame, shown only while it burns |
 | `FlightDeck/UI.lua` | The window. Each card on the table has its own frame, bound to that card |
 | `FlightDeck/Core.lua` | Flight events, SavedVariables (`FlightDeckDB`), slash command |
-| `FlightDeck/Minimap.lua` | The minimap button and its checkbox in Options, AddOns (the client's Settings API). Crosstalk and WoDoom carry the same code |
+| `FlightDeck/Minimap.lua` | The minimap button and its checkbox in Options, AddOns (the client's Settings API). ReverseKek, WoDoom and IWIN carry the same code |
 | `FlightDeck/Media/` | Suit icons (`tools/make_suits.py`), flame and glow particles (`tools/make_fire.py`), card back layers: frame, patterns and medallion (`tools/make_backs.py`), the card face and its edge (`tools/make_cards.py`), and the AddOns list and minimap button icons (`tools/make_icon.py`, from the CurseForge avatar `tools/card-joker.svg`) |
 | `tests/` | The test suite and a stub of the WoW API |
 | `web/` | The browser demo: the page, the renderer and the Lua bridge (see below) |
