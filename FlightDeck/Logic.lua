@@ -8,7 +8,7 @@ ns = ns or {}
 local L = {}
 ns.Logic = L
 
-L.RUN_VERSION = 2
+L.RUN_VERSION = 3
 
 -- Returns an integer in 1..n. Tests replace it with a seeded generator.
 L.random = function(n) return math.random(n) end
@@ -37,6 +37,11 @@ L.INTEREST_STEP = 5
 L.INTEREST_CAP = 5
 L.MANUAL_COST = 3
 L.SHOP_TRINKETS = 2
+-- How many trinkets the shop remembers having offered. A trinket offered in the last few rolls, or
+-- one of the same family (the suit gems), stays off the shelf until it drops out of this memory.
+L.SHOP_MEMORY = 6
+-- How often each rarity turns up in the shop, relative to the others.
+L.RARITY_WEIGHT = { common = 5, uncommon = 3, rare = 2 }
 
 L.SUIT_NAMES = { "Spades", "Hearts", "Clubs", "Diamonds" }
 L.SUIT_SINGULAR = { "Spade", "Heart", "Club", "Diamond" }
@@ -319,6 +324,8 @@ function L.NewRun()
 		-- Counts for the end-of-run board.
 		tally = { played = 0, discarded = 0, bought = 0, rerolls = 0, hands = {} },
 		sortMode = "rank",
+		-- Trinket ids the shop offered lately, oldest first, at most L.SHOP_MEMORY.
+		recent = {},
 		rerollCost = L.REROLL_BASE,
 		phase = "play",
 	}
@@ -328,7 +335,7 @@ end
 
 function L.IsValidRun(run)
 	return type(run) == "table" and run.version == L.RUN_VERSION and type(run.deck) == "table"
-		and type(run.levels) == "table" and type(run.trinkets) == "table"
+		and type(run.levels) == "table" and type(run.trinkets) == "table" and type(run.recent) == "table"
 end
 
 function L.Target(run)
@@ -501,16 +508,54 @@ function L.SellValue(inst)
 	return math.max(1, math.floor((def and def.cost or 2) / 2))
 end
 
+function L.Weight(def)
+	return L.RARITY_WEIGHT[def.rarity or "common"] or 1
+end
+
+-- Picks n ids from pool by weight, never two of one family.
+local function pickWeighted(pool, n)
+	local picked, families = {}, {}
+	while #picked < n and #pool > 0 do
+		local total = 0
+		for _, id in ipairs(pool) do total = total + L.Weight(L.TRINKETS[id]) end
+		local roll, at = L.random(total), #pool
+		for i, id in ipairs(pool) do
+			roll = roll - L.Weight(L.TRINKETS[id])
+			if roll <= 0 then at = i break end
+		end
+		local id = table.remove(pool, at)
+		local fam = L.TRINKETS[id].family
+		if not (fam and families[fam]) then
+			picked[#picked + 1] = id
+			if fam then families[fam] = true end
+		end
+	end
+	return picked
+end
+
 function L.RollShop(run)
-	local pool = {}
+	local recentIds, recentFams = {}, {}
+	for _, id in ipairs(run.recent) do
+		recentIds[id] = true
+		local def = L.TRINKETS[id]
+		if def and def.family then recentFams[def.family] = true end
+	end
+	local fresh, all = {}, {}
 	for _, id in ipairs(L.TRINKET_ORDER) do
-		if not L.HasTrinket(run, id) and L.IsAvailable(L.TRINKETS[id]) then pool[#pool + 1] = id end
+		local def = L.TRINKETS[id]
+		if not L.HasTrinket(run, id) and L.IsAvailable(def) then
+			all[#all + 1] = id
+			if not recentIds[id] and not (def.family and recentFams[def.family]) then fresh[#fresh + 1] = id end
+		end
 	end
-	L.Shuffle(pool)
+	-- Late in a run with a full memory the fresh pool can run short; then anything not owned will do.
+	local picked = pickWeighted(#fresh >= L.SHOP_TRINKETS and fresh or all, L.SHOP_TRINKETS)
 	local items = {}
-	for i = 1, math.min(L.SHOP_TRINKETS, #pool) do
-		items[#items + 1] = { kind = "trinket", id = pool[i], cost = L.TRINKETS[pool[i]].cost }
+	for _, id in ipairs(picked) do
+		items[#items + 1] = { kind = "trinket", id = id, cost = L.TRINKETS[id].cost }
+		table.insert(run.recent, id)
 	end
+	while #run.recent > L.SHOP_MEMORY do table.remove(run.recent, 1) end
 	items[#items + 1] = { kind = "manual", hand = L.HAND_TYPES[L.random(#L.HAND_TYPES)], cost = L.MANUAL_COST }
 	run.shop = { items = items }
 end

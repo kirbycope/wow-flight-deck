@@ -18,7 +18,10 @@ cards from a 52-card deck.
   every 5 silver you already hold (up to 5). Press **Cash out** to collect it.
 - Between legs you stop at a **roost**, whose shop sells two trinkets and a Tome. **Next Leg**
   leaves it. Rerolling costs 5 silver
-  and goes up by 1 each time.
+  and goes up by 1 each time. The shop remembers the last six trinkets it offered and keeps them
+  off the shelf, so a reroll or the next roost always shows something new. Common trinkets turn
+  up most, uncommon ones less, and rare ones (Black Lotus, Flight Master's Whistle, Hearthstone,
+  Scrying Mirror) least.
 - **Trinkets** are passive bonuses, and you can hold five. They fire in slot order, so put the
   flat +Mult ones before the xMult ones. Click a trinket to pick it out, then its **Sell** button to sell it for half its
   price, in a leg or in the shop. Shift-click sells at once.
@@ -46,7 +49,12 @@ Targets are 300, 800, 2000, 5000, 11000, 20000, 35000 and 50000 for the Low Glid
 for the High Pass and x2 for the Storm Front. A-2-3-4-5 counts as a straight, and a run that wraps
 past the Ace does not.
 
-There are 19 trinkets, listed in [FlightDeck/Trinkets.lua](FlightDeck/Trinkets.lua).
+There are 25 trinkets, listed in [FlightDeck/Trinkets.lua](FlightDeck/Trinkets.lua). The four
+suit gems each pay a different way: the Ruby Pendant gives +3 Mult a scored Heart, the Topaz
+Band +30 Chips a scored Diamond, the Jade Idol x1.5 Mult when two or more Clubs score, and the
+Shadowgem Shard +4 Mult for each Spade left in your hand. Only one gem is ever on the shelf, and
+after one has been offered the others stay away for a few rolls. The **Scrying Mirror** copies
+the trinket in the slot to its right, so where you put it matters.
 
 ### Legacy unlocks
 
@@ -220,7 +228,9 @@ opens the deck. `PLAYER_CONTROL_GAINED` checks again for the landing. `PLAYER_EN
 those steps, so the animation shows exactly what the rules did.
 
 The run is plain data and lives directly in `FlightDeckDB.run`. Trinkets in the run are stored as
-`{ id = "..." }`, and their effects are looked up from `Trinkets.lua`.
+`{ id = "..." }`, and their effects are looked up from `Trinkets.lua`. `run.recent` holds the ids
+the shop offered lately. A run saved by an older version (a different `RUN_VERSION`) is not
+loaded; a new run starts in its place.
 
 ## Tests
 
@@ -262,6 +272,7 @@ client keeps `FlightDeckDB`.
 | `shop` | The first roost: an empty trinket bag, two trinkets and a Tome, 9 silver |
 | `shop-busy` | Ante 4: three trinkets held, one item sold, one too dear, the reroll priced up |
 | `shop-legacy` | Explore Kalimdor earned, so the Cartographer's Spyglass is in stock |
+| `shop-mirror` | A Scrying Mirror copying the Gryphon Feather beside it, with a Hearthstone and a Kobold Candle in stock |
 | `shop-rich` | 40 silver to spend, for buying and rerolling freely |
 | `play` | A hand on the table with two cards picked |
 | `play-fire` | Five cards picked against a target of 6, so playing them burns blue |
@@ -292,7 +303,7 @@ To run the page locally:
 | `web/frames.lua` | Extends the stub to record anchors, colours, fonts, layers, backdrops and the tooltip, and serialises the window as JSON |
 | `web/render.js` | Lays the JSON out the way the client resolves anchors, and draws it in frame-level and draw-layer order |
 | `tools/build_web.py` | Builds `_site/`: the page, the Lua under `lua/`, and the TGAs converted to PNG under `media/` |
-| `tools/web_smoke_test.py` | Opens the deck, hovers, plays a hand, opens the Card Backs board, cashes out a leg, opens Options in the shop, buys a trinket and closes the window with real input, and checks each step |
+| `tools/web_smoke_test.py` | Opens the deck, hovers, plays a hand, opens the Card Backs board, cashes out a leg, opens Options in the shop, buys a trinket, checks the Scrying Mirror's tooltip and closes the window with real input, and checks each step |
 
 `.github/workflows/pages.yml` runs the tests, builds the site, plays it with the smoke test, and
 deploys it on every push to `main`.

@@ -219,11 +219,101 @@ do
 		eq(L.Score(run, hand("KS", "KH")).mult, 4)
 	end)
 
+	test("each suit gem pays its own way", function()
+		local run = fresh()
+		local base = L.Score(run, hand("2D", "7D", "9D", "JD", "KD"))
+		run.trinkets = { { id = "topaz_band" } }
+		local ctx = L.Score(run, hand("2D", "7D", "9D", "JD", "KD"))
+		eq(ctx.chips - base.chips, 150, "+30 Chips a Diamond")
+		eq(ctx.mult, base.mult)
+
+		run.trinkets = { { id = "jade_idol" } }
+		eq(L.Score(run, hand("KC", "KH")).mult, 2, "one Club is not enough")
+		eq(L.Score(run, hand("KC", "KH", "QC", "QH")).mult, 3, "two Clubs: x1.5")
+		run.round.storm = "thorn"
+		eq(L.Score(run, hand("KC", "KH", "QC", "QH")).mult, 2, "grounded Clubs do not count")
+		run.round.storm = nil
+
+		run.trinkets = { { id = "shadowgem_shard" } }
+		run.round.hand = hand("2S", "9S", "4H", "QS")
+		eq(L.Score(run, hand("KC", "KH")).mult, 2 + 12, "three Spades held")
+		run.round.hand = {}
+		eq(L.Score(run, hand("KC", "KH")).mult, 2, "none held")
+	end)
+
+	test("Arcane Focus gives +12 Mult to three cards or fewer", function()
+		local run = fresh()
+		run.trinkets = { { id = "arcane_focus" } }
+		eq(L.Score(run, hand("KS", "KH", "3C")).mult, 14)
+		eq(L.Score(run, hand("KS", "KH", "3C", "5D")).mult, 2)
+	end)
+
+	test("Kobold Candle lights up the low cards", function()
+		local run = fresh()
+		run.trinkets = { { id = "kobold_candle" } }
+		eq(L.Score(run, hand("5S", "5H", "6C")).mult, 2 + 8, "two fives score, the six is a kicker")
+		eq(L.Score(run, hand("KS", "KH")).mult, 2)
+	end)
+
+	test("Reserve Rations pays for the discards still in hand", function()
+		local run = fresh()
+		run.trinkets = { { id = "reserve_rations" } }
+		run.round.discards = 3
+		eq(L.Score(run, hand("KS", "KH")).mult, 2 + 9)
+		run.round.discards = 0
+		eq(L.Score(run, hand("KS", "KH")).mult, 2)
+	end)
+
+	test("Traveler's Pack pays for empty slots", function()
+		local run = fresh()
+		run.trinkets = { { id = "travelers_pack" } }
+		eq(L.Score(run, hand("KS", "KH")).mult, 2 + 5 * (L.MAX_TRINKETS - 1))
+		eq(L.TRINKETS.travelers_pack.current(run), "+20 Mult")
+		run.trinkets = { { id = "travelers_pack" }, { id = "kodo_hide_cloak" }, { id = "travel_log" },
+			{ id = "goblin_ledger" }, { id = "gnomish_gearbox" } }
+		truthy(not L.Score(run, hand("KS", "KH")).fired.travelers_pack, "a full bag pays nothing")
+	end)
+
+	test("Gladiator's Medallion grows with every hand played", function()
+		local run = fresh()
+		run.trinkets = { { id = "gladiators_medallion" } }
+		local plain = L.Score(fresh(), hand("KS", "KH")).chips
+		run.handsPlayed = 10
+		eq(L.Score(run, hand("KS", "KH")).chips - plain, 40)
+		eq(L.TRINKETS.gladiators_medallion.current(run), "+40 Chips")
+	end)
+
+	test("the Hearthstone only doubles the first hand of a leg", function()
+		local run = fresh()
+		run.trinkets = { { id = "hearthstone" } }
+		eq(L.Score(run, hand("KS", "KH")).mult, 4)
+		run.round.score = 60
+		eq(L.Score(run, hand("KS", "KH")).mult, 2)
+	end)
+
+	test("the Scrying Mirror copies the trinket to its right", function()
+		local run = fresh()
+		run.trinkets = { { id = "scrying_mirror" }, { id = "lucky_copper" } }
+		local ctx = L.Score(run, hand("KS", "KH"))
+		eq(ctx.mult, 2 + 4 + 4)
+		truthy(ctx.fired.scrying_mirror and ctx.fired.lucky_copper)
+		eq(ctx.steps[#ctx.steps - 1].slot, 1, "the copy fires from the mirror's slot")
+		eq(L.TRINKETS.scrying_mirror.current(run), "copying Lucky Copper")
+
+		run.trinkets = { { id = "scrying_mirror" }, { id = "ruby_pendant" } }
+		eq(L.Score(run, hand("KH", "QH")).mult, 1 + 3 + 3, "high card: the one scored Heart, twice")
+
+		run.trinkets = { { id = "lucky_copper" }, { id = "scrying_mirror" } }
+		eq(L.Score(run, hand("KS", "KH")).mult, 2 + 4, "nothing to its right")
+		eq(L.TRINKETS.scrying_mirror.current(run), "nothing to copy")
+	end)
+
 	for _, id in ipairs(L.TRINKET_ORDER) do
 		test("trinket " .. id .. " is complete and scores without error", function()
 			local def = L.TRINKETS[id]
 			truthy(def.name and def.text and def.icon and def.cost, "name, text, icon, cost")
 			truthy(def.onCard or def.onHand, "has an effect")
+			truthy(L.RARITY_WEIGHT[def.rarity or "common"], "a known rarity")
 			local run = fresh()
 			run.trinkets = { { id = id } }
 			run.silver = 12
@@ -369,6 +459,73 @@ do
 				if item.kind == "trinket" then truthy(not L.HasTrinket(run, item.id), item.id) end
 			end
 		end
+	end)
+
+	test("the shop does not offer what it offered in the last few rolls", function()
+		local run = L.NewRun()
+		run.round.target = 1
+		L.Play(run, { 1 })
+		local history = {}
+		for roll = 1, 200 do
+			L.RollShop(run)
+			local ids = {}
+			for _, item in ipairs(run.shop.items) do
+				if item.kind == "trinket" then
+					ids[#ids + 1] = item.id
+					for back = 1, L.SHOP_MEMORY / L.SHOP_TRINKETS do
+						local before = history[roll - back]
+						truthy(not (before and before[item.id]), item.id .. " came back " .. back .. " roll(s) later")
+					end
+				end
+			end
+			eq(#ids, L.SHOP_TRINKETS)
+			local set = {}
+			for _, id in ipairs(ids) do set[id] = true end
+			history[roll] = set
+			truthy(#run.recent <= L.SHOP_MEMORY)
+		end
+	end)
+
+	test("two suit gems never share a shelf, and one keeps the others away for a while", function()
+		local run = L.NewRun()
+		run.round.target = 1
+		L.Play(run, { 1 })
+		local lastGem
+		for roll = 1, 300 do
+			L.RollShop(run)
+			local gems = 0
+			for _, item in ipairs(run.shop.items) do
+				if item.kind == "trinket" and L.TRINKETS[item.id].family == "gem" then
+					gems = gems + 1
+					truthy(not lastGem or roll - lastGem > L.SHOP_MEMORY / L.SHOP_TRINKETS, "a gem too soon after another")
+					lastGem = roll
+				end
+			end
+			truthy(gems <= 1)
+		end
+	end)
+
+	test("rare trinkets turn up less often than common ones", function()
+		local run = L.NewRun()
+		run.round.target = 1
+		L.Play(run, { 1 })
+		local seen = { common = 0, uncommon = 0, rare = 0 }
+		local kinds = { common = 0, uncommon = 0, rare = 0 }
+		for _, id in ipairs(L.TRINKET_ORDER) do
+			local def = L.TRINKETS[id]
+			if L.IsAvailable(def) then kinds[def.rarity or "common"] = kinds[def.rarity or "common"] + 1 end
+		end
+		for _ = 1, 2000 do
+			L.RollShop(run)
+			for _, item in ipairs(run.shop.items) do
+				if item.kind == "trinket" then
+					local r = L.TRINKETS[item.id].rarity or "common"
+					seen[r] = seen[r] + 1
+				end
+			end
+		end
+		local common, rare = seen.common / kinds.common, seen.rare / kinds.rare
+		truthy(rare < common * 0.75, "each rare " .. rare .. " vs each common " .. common)
 	end)
 
 	test("a Legacy trinket stays out of the shop until unlocked", function()

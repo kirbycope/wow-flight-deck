@@ -5,7 +5,8 @@
     ../.venv/bin/python3 tools/web_smoke_test.py --url https://timothycope.com/wow-flight-deck/
 
 It waits for the deck to open on takeoff, hovers a card for its tooltip, picks two cards and plays
-them, jumps to the shop scenario and buys a trinket, hovers the trinket for its tooltip, and closes
+them, jumps to the shop scenario and buys a trinket, hovers the trinket for its tooltip, checks the
+Scrying Mirror names what it copies, and closes
 the window with Escape. Each step is checked against the frame tree the page draws, a screenshot of
 each lands in screenshots/web-*.png, and any error the page logs fails the run. Needs Playwright.
 """
@@ -202,6 +203,19 @@ def main():
             page.wait_for_timeout(300)
             check(tip.is_visible() and "Explore Kalimdor" in tip.inner_text(), "its tooltip names the Legacy unlock")
         shot("8-legacy")
+
+        page.select_option("#scenario", "shop-mirror")
+        settle()
+        slot = [r for r in regions(lambda r: r.get("frame") and r.get("w") == 44 and r.get("h") == 44)]
+        mirror = [r for r in data()["regions"] if r.get("visible") and str(r.get("texture", "")).endswith("INV_Misc_Orb_01")
+                  and r.get("parent") in {s["id"] for s in slot}]
+        check(len(mirror) == 1, "the Scrying Mirror sits in the bag")
+        if mirror:
+            hover(mirror[0]["parent"])
+            page.wait_for_timeout(300)
+            check(tip.is_visible() and "copying Gryphon Feather" in tip.inner_text(),
+                  "the Scrying Mirror's tooltip names the trinket it copies")
+        shot("8b-mirror")
 
         page.mouse.move(5, 5)
         page.keyboard.press("Escape")
