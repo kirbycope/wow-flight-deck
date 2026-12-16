@@ -67,6 +67,19 @@ add("shop-legacy", "Shop: Kalimdor explored, so the Spyglass is in stock", funct
 	open(ns, wow)
 end)
 
+add("shop-mirror", "Shop: a Scrying Mirror beside the Gryphon Feather", function(ns, wow)
+	local r = toShop(ns)
+	r.ante = 3
+	r.silver = 12
+	r.trinkets = { { id = "scrying_mirror" }, { id = "gryphon_feather" }, { id = "travelers_pack" } }
+	r.shop.items = {
+		{ kind = "trinket", id = "hearthstone", cost = 7 },
+		{ kind = "trinket", id = "kobold_candle", cost = 4 },
+		{ kind = "manual", hand = "FLUSH", cost = 3 },
+	}
+	open(ns, wow)
+end)
+
 add("shop-rich", "Shop: 40 silver to spend", function(ns, wow)
 	local r = toShop(ns)
 	r.ante = 2
