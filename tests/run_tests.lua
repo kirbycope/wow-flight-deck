@@ -448,6 +448,46 @@ do
 		truthy(run.silver > silver)
 	end)
 
+	test("moving a card or a trinket shifts the ones between and keeps the rest", function()
+		local run = L.NewRun()
+		local h = run.round.hand
+		local a, b, c, last = h[1], h[2], h[3], h[#h]
+		truthy(L.MoveCard(run, 1, 3))
+		eq(h[1], b) eq(h[2], c) eq(h[3], a, "the first card is now third")
+		truthy(L.MoveCard(run, #h, 1))
+		eq(h[1], last, "the last card is now first")
+		eq(#h, L.HAND_SIZE, "no card gained or lost")
+		truthy(L.MoveCard(run, 2, 2), "a move to the same place is allowed and changes nothing")
+		truthy(not L.MoveCard(run, 0, 1), "no place 0")
+		truthy(not L.MoveCard(run, 1, #h + 1), "no place past the end")
+		truthy(not L.MoveCard(run, 1.5, 2), "places are whole")
+
+		run.trinkets = { { id = "lucky_copper" }, { id = "ruby_pendant" }, { id = "topaz_band" } }
+		truthy(L.MoveTrinket(run, 3, 1))
+		eq(run.trinkets[1].id, "topaz_band")
+		eq(run.trinkets[2].id, "lucky_copper")
+		eq(run.trinkets[3].id, "ruby_pendant")
+		truthy(not L.MoveTrinket(run, 1, 4), "no empty slot to move into")
+		run.phase = "over"
+		truthy(not L.MoveTrinket(run, 1, 2), "nothing moves once the run is over")
+		truthy(not L.MoveCard(run, 1, 2))
+	end)
+
+	test("the trinkets' order changes the score once moved", function()
+		local run = L.NewRun()
+		-- Two pair with two Clubs: the Lucky Copper's +4 Mult counts for more before the Jade Idol's
+		-- x1.5 than after it.
+		local cards = hand("AH", "AC", "KC", "KD", "9S")
+		local function score()
+			return L.Score(run, cards).total
+		end
+		run.trinkets = { { id = "jade_idol" }, { id = "lucky_copper" } }
+		local before = score()
+		truthy(L.MoveTrinket(run, 2, 1))
+		eq(run.trinkets[1].id, "lucky_copper")
+		truthy(score() > before, "the same hand scores more with the +Mult first")
+	end)
+
 	test("the shop never offers a trinket already owned", function()
 		local run = L.NewRun()
 		run.round.target = 1
@@ -948,6 +988,192 @@ do
 			truthy(b.x > lastX, "laid out left to right in the new order")
 			lastX = b.x
 		end
+	end)
+
+	-- Drags a frame by (dx, dy) screen units in `steps` frames of the clock, then lets go.
+	local function dragBy(w, dx, dy, steps, during)
+		wow.press(w)
+		wow.startDrag(w)
+		for k = 1, steps do
+			wow.moveCursor(dx / steps, dy / steps)
+			wow.step(1 / 30)
+			if during then during(k) end
+		end
+		return wow.release(w)
+	end
+
+	test("dragging a hand card moves it, and the rest slide aside as it passes them", function()
+		local ns = loadAddon()
+		SlashCmdList.FLIGHTDECK("")
+		wow.runTimers()
+		local run = ns.Core.GetRun()
+		local hand = run.round.hand
+		local first, second, last = hand[1], hand[2], hand[#hand]
+		local b = ns.UI.CardFrame(first)
+		local secondFrame = ns.UI.CardFrame(second)
+		local secondX = secondFrame.x
+		local x0, y0 = b.x, b.y
+		local step = secondX - x0
+		local leaned, followed = 0, true
+		dragBy(b, step * (#hand - 1), 20, 30, function()
+			eq(ns.UI.Dragging(), "card", "dragging")
+			leaned = math.max(leaned, math.abs(b.rot or 0))
+			truthy((b.sc or 1) > 1, "the dragged card is held up larger")
+		end)
+		truthy(leaned > 0.02, "the card leans as it moves (" .. leaned .. " rad)")
+		truthy(leaned <= 0.3 + 1e-9, "but only a little")
+		eq(ns.UI.Dragging(), nil, "letting go ends the drag")
+		eq(hand[#hand], first, "dropped past the last card, it is last")
+		eq(hand[1], second, "and the others moved up one")
+		eq(hand[#hand - 1], last)
+		wow.runTimers()
+		local lastX = -1
+		for _, card in ipairs(hand) do
+			local f = ns.UI.CardFrame(card)
+			truthy(f.x > lastX, "laid out left to right in the new order")
+			lastX = f.x
+			eq(f.sc or 1, 1, "back to size")
+			eq(f.rot or 0, 0, "and square")
+		end
+		truthy(math.abs(secondFrame.x - x0) < 1e-6, "the second card slid into the first place")
+		truthy(math.abs(b.y - y0) < 1e-6, "the dropped card is back in the row")
+		truthy(b:GetFrameLevel() > secondFrame:GetFrameLevel(), "the last card rides on top")
+
+		-- The release that ended the drag picked nothing, and a plain click still does.
+		b:Click()
+		wow.runTimers()
+		truthy(not FlightDeckFrame.playButton:IsEnabled(), "the click after a drag selected nothing")
+		wow.press(b)
+		eq(wow.release(b), false, "a press that never moved is no drag")
+		b:Click()
+		truthy(FlightDeckFrame.playButton:IsEnabled(), "a plain click picks the card")
+		wow.runTimers()
+
+		-- The new order is the run's own, so it is saved with it.
+		eq(run.round.hand[#run.round.hand], first, "the order is in the saved run")
+	end)
+
+	test("a card dropped under the cursor is hovered again", function()
+		local ns = loadAddon()
+		SlashCmdList.FLIGHTDECK("")
+		wow.runTimers()
+		local run = ns.Core.GetRun()
+		local b = ns.UI.CardFrame(run.round.hand[1])
+		local other = ns.UI.CardFrame(run.round.hand[4])
+		wow.mouseOver = b
+		b:GetScript("OnEnter")(b)
+		truthy(GameTooltip:IsShown(), "hovering shows the tooltip")
+		wow.press(b)
+		wow.startDrag(b)
+		truthy(not GameTooltip:IsShown(), "a drag hides it")
+		wow.moveCursor(70, 0)
+		wow.step(1 / 30)
+		wow.release(b)
+		wow.runTimers()
+		truthy(GameTooltip:IsShown(), "the card still under the cursor shows its tooltip again")
+		truthy(math.abs(b.y - (other.y + 5)) < 1e-6, "and lifts as hovered (" .. b.y .. " vs " .. other.y .. ")")
+
+		wow.mouseOver = nil
+		GameTooltip:Hide()
+		wow.press(other)
+		wow.startDrag(other)
+		wow.moveCursor(-70, 0)
+		wow.step(1 / 30)
+		wow.release(other)
+		wow.runTimers()
+		truthy(not GameTooltip:IsShown(), "a card dropped away from the cursor is not hovered")
+	end)
+
+	test("a drag needs a free table and ends if the button comes up unseen", function()
+		local ns = loadAddon()
+		SlashCmdList.FLIGHTDECK("")
+		local run = ns.Core.GetRun()
+		truthy(ns.UI.IsBusy(), "still dealing")
+		local b = ns.UI.CardFrame(run.round.hand[1])
+		wow.press(b)
+		wow.startDrag(b)
+		eq(ns.UI.Dragging(), nil, "no drag while the cards are moving")
+		wow.release(b)
+		wow.runTimers()
+
+		local order = {}
+		for i, card in ipairs(run.round.hand) do order[i] = card end
+		wow.press(b)
+		wow.startDrag(b)
+		eq(ns.UI.Dragging(), "card")
+		wow.buttonDown = false -- let go somewhere the window never hears of
+		wow.step(1 / 30)
+		eq(ns.UI.Dragging(), nil, "the drag drops on its own")
+		wow.runTimers()
+		for i, card in ipairs(run.round.hand) do eq(card, order[i], "nothing moved") end
+
+		wow.press(b)
+		wow.startDrag(b)
+		FlightDeckFrame:Hide()
+		eq(ns.UI.Dragging(), nil, "closing the window drops the card")
+		wow.buttonDown = false
+	end)
+
+	test("dragging a trinket puts it in another slot, in a leg and in the shop", function()
+		local ns = loadAddon()
+		SlashCmdList.FLIGHTDECK("")
+		wow.runTimers()
+		local f = FlightDeckFrame
+		local run = ns.Core.GetRun()
+		run.trinkets = { { id = "lucky_copper" }, { id = "ruby_pendant" }, { id = "topaz_band" } }
+		ns.UI.Refresh()
+		eq(wow.dragging, nil, "a fresh stub forgets the drag the last test left open")
+		local slot1 = f.trinketSlots[1]
+		local gap = 50
+		f.trinketSlots[2]:Click() -- picked out for selling
+		truthy(f.sellButton:IsShown())
+		dragBy(slot1, gap * 2, -6, 20, function()
+			eq(ns.UI.Dragging(), "trinket")
+			truthy(not f.sellButton:IsShown(), "a drag puts the pick away")
+		end)
+		eq(run.trinkets[1].id, "ruby_pendant")
+		eq(run.trinkets[2].id, "topaz_band")
+		eq(run.trinkets[3].id, "lucky_copper", "the first trinket is now third")
+		wow.runTimers()
+		for i, s in ipairs(f.trinketSlots) do
+			eq(s.index, i, "slot " .. i .. " knows its place")
+			eq(s.inst, run.trinkets[i], "slot " .. i .. " shows its trinket")
+		end
+		eq(f.trinketSlots[3], slot1, "the dragged slot went with its trinket")
+		local x3 = f.trinketSlots[3].px
+		eq(x3 - f.trinketSlots[1].px, gap * 2, "and slid into place")
+		slot1:Click()
+		truthy(not f.sellButton:IsShown(), "the release was not a click")
+		slot1:Click()
+		truthy(f.sellButton:IsShown(), "a plain click still picks it")
+		f.sellButton:Click()
+		wow.runTimers()
+		eq(#run.trinkets, 2, "and sells the one it shows")
+		eq(run.trinkets[1].id, "ruby_pendant")
+		eq(run.trinkets[2].id, "topaz_band")
+
+		-- In the shop too.
+		run.round.target = 1
+		click(ns, run, 1)
+		f.playButton:Click()
+		wow.runTimers()
+		eq(run.phase, "shop")
+		f.cashOut.button:Click()
+		wow.runTimers()
+		local moved = f.trinketSlots[2]
+		local rowY = moved.py
+		wow.mouseOver = moved
+		dragBy(moved, -gap, -40, 10)
+		eq(run.trinkets[1].id, "topaz_band", "moved in the shop")
+		wow.step(1 / 30)
+		truthy(moved.py < rowY and moved.py > rowY - 40, "a trinket dropped below the row glides back up ("
+			.. moved.py .. ")")
+		wow.runTimers()
+		eq(moved.py, rowY, "and ends on the row")
+		truthy(GameTooltip:IsShown(), "a trinket dropped under the cursor shows its tooltip")
+		wow.mouseOver = nil
+		dragBy(f.trinketSlots[3], -gap * 2, 0, 10)
+		eq(run.trinkets[1].id, "topaz_band", "an empty slot drags nothing")
 	end)
 
 	test("a discard throws the cards away and deals replacements", function()

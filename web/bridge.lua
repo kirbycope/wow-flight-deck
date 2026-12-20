@@ -109,13 +109,35 @@ function B.click(id, shift)
 	wow.shift = false
 end
 
+-- The mouse button and the cursor, for dragging. press and release bracket every click; dragStart
+-- comes between them once the pointer has moved. cursor is in the window's own units, y up.
+function B.cursor(x, y)
+	wow.cursor = { x, y }
+end
+
+function B.press(id)
+	local w = frames.region(id)
+	if w and w:IsVisible() then wow.press(w) end
+end
+
+function B.dragStart(id)
+	local w = frames.region(id)
+	if w and w:IsVisible() then wow.startDrag(w) end
+end
+
+function B.release(id)
+	wow.release(frames.region(id))
+end
+
 function B.enter(id)
 	local w = frames.region(id)
+	if w then wow.mouseOver = w end
 	if w and w:IsVisible() and w._scripts.OnEnter then w._scripts.OnEnter(w) end
 end
 
 function B.leave(id)
 	local w = frames.region(id)
+	if w and wow.mouseOver == w then wow.mouseOver = nil end
 	if w and w._scripts.OnLeave then w._scripts.OnLeave(w) end
 end
 

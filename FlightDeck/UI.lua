@@ -61,6 +61,7 @@ local selected = {}   -- [card] = true
 local cardFrames = {} -- [card] = frame
 local pool = {}
 local hovered         -- the card frame under the mouse
+local drag            -- the card or trinket being dragged into a new place, see "Dragging"
 
 local function fmt(n)
 	n = math.floor((n or 0) + 0.5)
@@ -448,6 +449,7 @@ local function SetCard(b, card, grounded)
 end
 
 local OnCardClick, OnCardEnter, OnCardLeave
+local StartDrag, EndDrag
 local RefreshPanels
 
 local function CreateCard(parent)
@@ -490,6 +492,10 @@ local function CreateCard(parent)
 	b:SetScript("OnClick", function(self) OnCardClick(self) end)
 	b:SetScript("OnEnter", function(self) OnCardEnter(self) end)
 	b:SetScript("OnLeave", function(self) OnCardLeave(self) end)
+	b:RegisterForDrag("LeftButton")
+	b:SetScript("OnMouseDown", function(self) self.dragged = nil end)
+	b:SetScript("OnDragStart", function(self) StartDrag(self, "card") end)
+	b:SetScript("OnDragStop", function() EndDrag() end)
 	b.x, b.y, b.sc, b.sx = 0, 0, 1, 1
 	return b
 end
@@ -663,7 +669,7 @@ local function LayoutHand(cards, dur, delay)
 	local targets = handTargets(cards)
 	for i, card in ipairs(cards) do
 		local b = cardFrames[card]
-		if b then Move(b, targets[i].x, targets[i].y, dur, { delay = delay }) end
+		if b and not (drag and drag.w == b) then Move(b, targets[i].x, targets[i].y, dur, { delay = delay }) end
 	end
 end
 
@@ -842,7 +848,12 @@ end
 -- Card input
 
 OnCardClick = function(self)
-	if busy or not self.card then return end
+	-- The release that ends a drag is not a click, whether or not the client sends one.
+	if self.dragged then
+		self.dragged = nil
+		return
+	end
+	if busy or drag or not self.card then return end
 	local r = run()
 	if r.phase ~= "play" then return end
 	local card = self.card
@@ -861,15 +872,19 @@ OnCardClick = function(self)
 	UI.RefreshButtons()
 end
 
-OnCardEnter = function(self)
-	if not self.card then return end
-	GameTooltip:SetOwner(self, "ANCHOR_TOP")
-	GameTooltip:AddLine(L.CardName(self.card))
-	GameTooltip:AddLine("+" .. L.CardChips(self.card) .. " Chips when scored", CHIP_BLUE[1], CHIP_BLUE[2], CHIP_BLUE[3])
-	if self.grounded then
+local function CardTooltip(b)
+	GameTooltip:SetOwner(b, "ANCHOR_TOP")
+	GameTooltip:AddLine(L.CardName(b.card))
+	GameTooltip:AddLine("+" .. L.CardChips(b.card) .. " Chips when scored", CHIP_BLUE[1], CHIP_BLUE[2], CHIP_BLUE[3])
+	if b.grounded then
 		GameTooltip:AddLine("Grounded by the storm: scores nothing.", 1, 0.3, 0.3)
 	end
 	GameTooltip:Show()
+end
+
+OnCardEnter = function(self)
+	if not self.card or drag then return end
+	CardTooltip(self)
 	if busy then return end
 	hovered = self
 	local r = run()
@@ -877,12 +892,209 @@ OnCardEnter = function(self)
 end
 
 OnCardLeave = function(self)
+	if drag then return end
 	GameTooltip:Hide()
 	if hovered ~= self then return end
 	hovered = nil
 	if busy then return end
 	local r = run()
 	if r.phase == "play" then LayoutHand(r.round.hand, 0.08) end
+end
+
+---------------------------------------------------------------------------------------------------
+-- Dragging
+--
+-- Hand cards and trinkets are put in order by dragging them, as in Balatro. The one picked up grows
+-- a little and follows the cursor, leaning the way it moves, and the others slide aside to open the
+-- gap where it would land. The order in the run changes as the gap moves, so letting go only settles
+-- the dragged one into its place. A press that never moves far enough to start a drag is a click.
+
+local DRAG_SCALE = 1.08
+local DRAG_LEAN, DRAG_LEAN_MAX = 0.0004, 0.3 -- radians per unit of speed across, and the most it leans
+local dragDriver
+
+-- The cursor in the window's own units. Only the distance from where the drag began is used.
+local function cursorXY()
+	local x, y = GetCursorPosition()
+	local s = frame:GetEffectiveScale() or 1
+	if s <= 0 then s = 1 end
+	return x / s, y / s
+end
+
+local function clamp(v, lo, hi)
+	return math.max(lo, math.min(hi, v))
+end
+
+-- The place in a row of n items, spaced `step` apart from x0, nearest to left edge x.
+local function nearest(x, x0, step, n)
+	return clamp(math.floor((x - x0) / step + 0.5) + 1, 1, n)
+end
+
+local function indexOf(list, item)
+	for i, v in ipairs(list) do
+		if v == item then return i end
+	end
+end
+
+-- Puts the hand's frames in hand order, later cards on top, and the dragged one over them all.
+local function StackHand(hand)
+	local base = frame.table:GetFrameLevel() + 4
+	for i, card in ipairs(hand) do
+		local b = cardFrames[card]
+		if b then b:SetFrameLevel(base + i) end
+	end
+	if drag and drag.kind == "card" then drag.w:SetFrameLevel(base + 20) end
+end
+
+-- Slides a trinket slot to its own place in the row, from wherever it is (a dropped one may be
+-- above or below the row as well as along it).
+local function SlideSlot(s, dur)
+	A.Cancel(s.slideTw)
+	local x0, x1 = s.px, SLOT_X0 + (s.index - 1) * SLOT_GAP
+	local y0 = s.py or SLOT_Y
+	s.slideTw = A.Tween(dur, function(p)
+		s.px, s.py = A.Lerp(x0, x1, p), A.Lerp(y0, SLOT_Y, p)
+		s:SetPoint("TOPLEFT", frame, "TOPLEFT", s.px, s.py)
+	end, { onDone = function()
+		s.slideTw = nil
+		s.px, s.py = x1, SLOT_Y
+		s:SetPoint("TOPLEFT", frame, "TOPLEFT", x1, SLOT_Y)
+	end })
+end
+
+local function DragCard(d, x, y)
+	local b = d.w
+	b.x, b.y, b.rot = x, y, d.lean
+	place(b)
+	local r = run()
+	local hand = r.round.hand
+	local from = indexOf(hand, b.card)
+	if not from then return end
+	local targets = handTargets(hand)
+	local to = nearest(x, targets[1].x, CARD_W + CARD_GAP, #hand)
+	if to ~= from and L.MoveCard(r, from, to) then
+		StackHand(hand)
+		LayoutHand(hand, 0.12)
+	end
+end
+
+local function DragTrinket(d, x, y)
+	local s = d.w
+	s.px, s.py = x, y
+	s:SetPoint("TOPLEFT", frame, "TOPLEFT", x, y)
+	local r = run()
+	local from = s.index
+	local to = nearest(x, SLOT_X0, SLOT_GAP, #r.trinkets)
+	if to ~= from and L.MoveTrinket(r, from, to) then
+		-- The slot frames follow their trinkets, so each one slides rather than changing its icon.
+		table.insert(frame.trinketSlots, to, table.remove(frame.trinketSlots, from))
+		for i, sl in ipairs(frame.trinketSlots) do
+			sl.index = i
+			sl.inst = r.trinkets[i]
+			if sl ~= s then SlideSlot(sl, 0.12) end
+		end
+	end
+end
+
+local function DragUpdate(_, elapsed)
+	local d = drag
+	if not d then
+		dragDriver:Hide()
+		return
+	end
+	-- A release the window never heard about (over another addon's frame, say) still drops it.
+	if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then
+		EndDrag()
+		return
+	end
+	local cx, cy = cursorXY()
+	local x, y = d.x0 + cx - d.cx, d.y0 + cy - d.cy
+	if elapsed and elapsed > 0 then
+		local want = clamp(-(x - d.lastX) / elapsed * DRAG_LEAN, -DRAG_LEAN_MAX, DRAG_LEAN_MAX)
+		d.lean = A.Lerp(d.lean, want, math.min(1, elapsed * 14))
+	end
+	d.lastX = x
+	if d.kind == "card" then DragCard(d, x, y) else DragTrinket(d, x, y) end
+end
+
+StartDrag = function(w, kind)
+	if drag or busy or not frame then return end
+	local r = run()
+	if kind == "card" then
+		if r.phase ~= "play" or not w.card or cardFrames[w.card] ~= w then return end
+		A.Cancel(w.moveTw)
+		hovered = nil
+	else
+		if (r.phase ~= "play" and r.phase ~= "shop") or not w.inst then return end
+		A.Cancel(w.slideTw)
+		if sellSlot then
+			sellSlot = nil
+			RefreshSell()
+		end
+	end
+	w.dragged = true
+	GameTooltip:Hide()
+	local cx, cy = cursorXY()
+	local x0, y0
+	if kind == "card" then
+		x0, y0 = w.x, w.y
+		w.sc = DRAG_SCALE
+		place(w)
+	else
+		x0, y0 = w.px, SLOT_Y
+		w.baseLevel = w:GetFrameLevel()
+		w:SetFrameLevel(frame:GetFrameLevel() + 30)
+	end
+	drag = { kind = kind, w = w, cx = cx, cy = cy, x0 = x0, y0 = y0, lastX = x0, lean = 0 }
+	if kind == "card" then
+		StackHand(r.round.hand)
+		LayoutHand(r.round.hand, 0.1) -- a hovered neighbour settles
+	end
+	sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
+	dragDriver:Show()
+end
+
+EndDrag = function()
+	local d = drag
+	if not d then return end
+	drag = nil
+	if dragDriver then dragDriver:Hide() end
+	local w = d.w
+	-- Enter and leave were ignored during the drag, and the client sends no fresh OnEnter for the
+	-- frame still under the cursor, so a drop that ends over it hovers it here.
+	local over = frame:IsShown() and MouseIsOver and MouseIsOver(w)
+	if d.kind == "card" then
+		local r = run()
+		local hand = r.phase == "play" and r.round.hand
+		local i = hand and indexOf(hand, w.card)
+		if i and not w.free then
+			if over then
+				hovered = w
+				CardTooltip(w)
+			end
+			local t = handTargets(hand)[i]
+			A.Cancel(w.moveTw)
+			local x0, y0, rot0, sc0 = w.x, w.y, w.rot or 0, w.sc or 1
+			w.moveTw = A.Tween(0.16, function(p)
+				w.x, w.y = A.Lerp(x0, t.x, p), A.Lerp(y0, t.y, p)
+				w.rot, w.sc = A.Lerp(rot0, 0, p), A.Lerp(sc0, 1, p)
+				place(w)
+			end, { onDone = function()
+				w.rot, w.sc = 0, 1
+				place(w)
+			end })
+			StackHand(hand)
+		else
+			w.rot, w.sc = 0, 1
+		end
+	else
+		if w.baseLevel then w:SetFrameLevel(w.baseLevel) end
+		SlideSlot(w, 0.14)
+		RefreshSell()
+		local enter = over and w:GetScript("OnEnter")
+		if enter then enter(w) end
+	end
+	sound("IG_MAINMENU_OPTION_CHECKBOX_OFF")
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -1302,7 +1514,7 @@ end
 -- Trinket row
 
 local function TrinketTooltip(self)
-	if not self.inst then return end
+	if not self.inst or drag then return end
 	local def = L.TRINKETS[self.inst.id]
 	if not def then return end
 	GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -1363,7 +1575,11 @@ local function SellTrinket(index)
 end
 
 local function OnTrinketClick(self)
-	if busy or not self.inst then return end
+	if self.dragged then
+		self.dragged = nil
+		return
+	end
+	if busy or drag or not self.inst then return end
 	local r = run()
 	if r.phase ~= "play" and r.phase ~= "shop" then return end
 	if IsShiftKeyDown() then
@@ -1383,6 +1599,7 @@ end
 -- New run
 
 function UI.NewRun()
+	EndDrag()
 	A.CancelAll()
 	ReleaseAll()
 	ns.Core.NewRun()
@@ -1575,9 +1792,14 @@ local function BuildTrinkets(f)
 		s.icon:SetPoint("TOPLEFT", 2, -2)
 		s.icon:SetPoint("BOTTOMRIGHT", -2, 2)
 		s.index = i
+		s.px, s.py = SLOT_X0 + (i - 1) * SLOT_GAP, SLOT_Y
 		s:SetScript("OnEnter", TrinketTooltip)
-		s:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		s:SetScript("OnLeave", function() if not drag then GameTooltip:Hide() end end)
 		s:SetScript("OnClick", OnTrinketClick)
+		s:RegisterForDrag("LeftButton")
+		s:SetScript("OnMouseDown", function(self) self.dragged = nil end)
+		s:SetScript("OnDragStart", function(self) StartDrag(self, "trinket") end)
+		s:SetScript("OnDragStop", function() EndDrag() end)
 		f.trinketSlots[i] = s
 	end
 	-- Above the shop and the table's boards, so it shows wherever the trinket row does.
@@ -2101,8 +2323,14 @@ function UI.Create()
 	BuildOptions(f)
 	BuildFx(f)
 
+	-- Runs only while something is being dragged, like the tween driver.
+	dragDriver = CreateFrame("Frame")
+	dragDriver:Hide()
+	dragDriver:SetScript("OnUpdate", DragUpdate)
+
 	f:SetScript("OnShow", function() UI.Refresh() end)
 	f:SetScript("OnHide", function()
+		EndDrag()
 		UI.CloseBacks()
 		UI.CloseOptions()
 	end)
@@ -2171,7 +2399,12 @@ local function RefreshTrinkets(r)
 	for i, slot in ipairs(frame.trinketSlots) do
 		local inst = r.trinkets[i]
 		slot.inst = inst
-		slot:SetPoint("TOPLEFT", frame, "TOPLEFT", SLOT_X0 + (i - 1) * SLOT_GAP, SLOT_Y)
+		slot.index = i
+		if not (drag and drag.w == slot) then
+			A.Cancel(slot.slideTw)
+			slot.px, slot.py = SLOT_X0 + (i - 1) * SLOT_GAP, SLOT_Y
+			slot:SetPoint("TOPLEFT", frame, "TOPLEFT", slot.px, SLOT_Y)
+		end
 		slot:SetBackdropBorderColor(GILT_DIM[1], GILT_DIM[2], GILT_DIM[3], 1)
 		if inst then
 			local def = L.TRINKETS[inst.id]
@@ -2372,6 +2605,11 @@ end
 -- For tests: the hottest each fire burned during the last hand (0 if it never lit).
 function UI.FirePeak()
 	return frame.handFire.peak, frame.totalFire.peak
+end
+
+-- For tests: what is being dragged ("card" or "trinket"), if anything.
+function UI.Dragging()
+	return drag and drag.kind or nil
 end
 
 function UI.CardCount()

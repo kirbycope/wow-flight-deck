@@ -295,6 +295,7 @@ function F.snapshot(root, extra)
 					local s = w._scripts
 					r.click = (s.OnClick or s.OnMouseDown) and true or nil
 					r.hover = (s.OnEnter or s.OnLeave) and true or nil
+					r.drag = s.OnDragStart and true or nil
 				end
 			end
 			list[#list + 1] = r

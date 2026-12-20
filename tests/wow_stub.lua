@@ -119,6 +119,12 @@ function M.reset()
 	_G.FlightDeckMinimapButton = nil
 	M.cursor = { 1000, 700 }
 	_G.GetCursorPosition = function() return M.cursor[1], M.cursor[2] end
+	M.buttonDown = false
+	M.dragging = nil
+	_G.IsMouseButtonDown = function() return M.buttonDown end
+	-- The frame under the cursor, for MouseIsOver. Tests set it; the web demo sets it on enter.
+	M.mouseOver = nil
+	_G.MouseIsOver = function(w) return w ~= nil and M.mouseOver == w end
 	M.settings = { categories = {}, checkboxes = {} }
 	_G.Settings = {
 		VarType = { Boolean = "boolean", String = "string", Number = "number" },
@@ -156,6 +162,34 @@ function M.reset()
 	_G.tinsert = table.insert
 	_G.strlower = string.lower
 	_G.strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+end
+
+-- The mouse, the way the client handles a press on a frame: OnMouseDown on the press, OnDragStart
+-- once the cursor has moved a few pixels with the button held, and on the release OnDragStop (if a
+-- drag started) and OnMouseUp. A release over the frame with no drag is a click, and is left to the
+-- caller. M.cursor is in screen units, y up, as GetCursorPosition returns it.
+function M.press(w)
+	M.buttonDown = true
+	M.dragging = nil
+	if w._scripts.OnMouseDown then w._scripts.OnMouseDown(w, "LeftButton") end
+end
+
+function M.startDrag(w)
+	M.dragging = w
+	if w._scripts.OnDragStart then w._scripts.OnDragStart(w, "LeftButton") end
+end
+
+function M.moveCursor(dx, dy)
+	M.cursor = { M.cursor[1] + dx, M.cursor[2] + dy }
+end
+
+function M.release(w)
+	M.buttonDown = false
+	local dragged = M.dragging
+	M.dragging = nil
+	if dragged and dragged._scripts.OnDragStop then dragged._scripts.OnDragStop(dragged) end
+	if w and w._scripts.OnMouseUp then w._scripts.OnMouseUp(w, "LeftButton") end
+	return dragged ~= nil
 end
 
 function M.fire(event, ...)
