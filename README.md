@@ -11,6 +11,8 @@ leg sets a target score. You get four hands and three discards to reach it, and 
 cards from a 52-card deck.
 
 - Click up to five cards, then **Play Hand** or **Discard**.
+- Drag a card to put it somewhere else in your hand. The order holds until the next draw, which
+  sorts the hand again by rank or suit, whichever you last picked.
 - A hand scores **Chips x Mult**. The poker hand you make sets the base, and each card that counts
   toward the hand adds its own chips (2 to 10 face value, 10 for a face card, 11 for an Ace).
   Kickers outside the hand add nothing.
@@ -23,7 +25,8 @@ cards from a 52-card deck.
   up most, uncommon ones less, and rare ones (Black Lotus, Flight Master's Whistle, Hearthstone,
   Scrying Mirror) least.
 - **Trinkets** are passive bonuses, and you can hold five. They fire in slot order, so put the
-  flat +Mult ones before the xMult ones. Click a trinket to pick it out, then its **Sell** button to sell it for half its
+  flat +Mult ones before the xMult ones: drag a trinket to another slot to change the order, in a
+  leg or in the shop. Click a trinket to pick it out, then its **Sell** button to sell it for half its
   price, in a leg or in the shop. Shift-click sells at once.
 - A **Tome** raises one poker hand a level. Hover **Hand levels** to see every hand's
   current base.
@@ -122,6 +125,10 @@ The table moves like a card table:
 - **Dealing.** Cards fly from the deck pile at the top right, face down, and flip over as they land.
   The count under the deck ticks down as each card leaves it.
 - **Picking.** A selected card lifts and gets a gold edge, and the card under the mouse rises a little.
+- **Dragging.** A dragged card grows a little, follows the cursor and leans the way it is moving.
+  The other cards slide aside to open a gap where it would land, and it settles into that gap when
+  you let go. A dragged trinket does the same along the trinket row. A press that never moves far
+  enough to start a drag is an ordinary click.
 - **Discards.** Discarded cards fly off the right edge and fade, the rest of the hand closes the gap,
   and replacements are dealt in.
 - **Sorting.** Cards slide to their new places instead of jumping.
@@ -242,7 +249,8 @@ LuaJIT speaks Lua 5.1, the same dialect as WoW. The suite covers hand evaluation
 trinket order, storms, the whole run flow and shop, and checks that a saved run has no shared
 tables or functions. It also plays 300 full runs with a greedy player. Then it loads every file in
 the TOC into a WoW API stub and drives a real flight through the events: takeoff, card clicks, a
-played hand, the shop, selling, a loss and a new run. The stub runs a simulated clock at 30 frames
+played hand, dragging a card and a trinket into new places, the shop, selling, a loss and a new
+run. The stub runs a simulated clock at 30 frames
 a second, so every animation plays to the end in the tests. They check that each card ends up face
 up in its place, that no frame is left over from a played or discarded card, and that the score
 counts up to the real total. A whole leg is also played at fast and instant speed. The fire tests
@@ -260,7 +268,7 @@ CI runs them on every push and pull request (`.github/workflows/tests.yml`).
 the addon's own Lua files, unchanged, into the WoW API stub the tests use, and runs them in
 [wasmoon](https://github.com/ceifa/wasmoon), which is Lua 5.4 compiled to WebAssembly. It steps the
 stub's clock once per animation frame and draws the window from the frame tree, so every animation,
-tooltip, storm and the fire play out as the addon codes them. Clicks, hovers, shift-click, Escape and
+tooltip, storm and the fire play out as the addon codes them. Clicks, drags, hovers, shift-click, Escape and
 slash commands typed in the chat box go back to the addon, and **Take a flight** and **Land** fire
 the same events as a flight path. Your run is kept in the browser's local storage, the way the
 client keeps `FlightDeckDB`.
@@ -303,7 +311,7 @@ To run the page locally:
 | `web/frames.lua` | Extends the stub to record anchors, colours, fonts, layers, backdrops and the tooltip, and serialises the window as JSON |
 | `web/render.js` | Lays the JSON out the way the client resolves anchors, and draws it in frame-level and draw-layer order |
 | `tools/build_web.py` | Builds `_site/`: the page, the Lua under `lua/`, and the TGAs converted to PNG under `media/` |
-| `tools/web_smoke_test.py` | Opens the deck, hovers, plays a hand, opens the Card Backs board, cashes out a leg, opens Options in the shop, buys a trinket, checks the Scrying Mirror's tooltip and closes the window with real input, and checks each step |
+| `tools/web_smoke_test.py` | Opens the deck, hovers, plays a hand, drags a card to the end of the hand, opens the Card Backs board, cashes out a leg, opens Options in the shop, buys a trinket, checks the Scrying Mirror's tooltip and closes the window with real input, and checks each step |
 
 `.github/workflows/pages.yml` runs the tests, builds the site, plays it with the smoke test, and
 deploys it on every push to `main`.

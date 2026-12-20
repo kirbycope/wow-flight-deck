@@ -598,6 +598,28 @@ function L.Sell(run, idx)
 	return true
 end
 
+-- Takes the item at `from` out of a list and puts it back at `to`, shifting the ones between, the way
+-- a dragged card or trinket lands. Returns false, changing nothing, for a place outside the list.
+local function moveItem(list, from, to)
+	if type(list) ~= "table" or type(from) ~= "number" or type(to) ~= "number" then return false end
+	local n = #list
+	if from < 1 or from > n or to < 1 or to > n or from % 1 ~= 0 or to % 1 ~= 0 then return false end
+	if from ~= to then table.insert(list, to, table.remove(list, from)) end
+	return true
+end
+
+-- Puts a hand card somewhere else in the hand. The order lasts until the next draw sorts the hand.
+function L.MoveCard(run, from, to)
+	if run.phase ~= "play" then return false end
+	return moveItem(run.round.hand, from, to)
+end
+
+-- Puts a trinket in another slot. Trinkets fire in slot order, so this changes how a hand scores.
+function L.MoveTrinket(run, from, to)
+	if run.phase ~= "shop" and run.phase ~= "play" then return false end
+	return moveItem(run.trinkets, from, to)
+end
+
 function L.LeaveShop(run)
 	if run.phase ~= "shop" then return false end
 	L.StartLeg(run)

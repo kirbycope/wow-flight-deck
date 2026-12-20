@@ -123,6 +123,33 @@ def main():
         check(hands == "3", f"a hand was used ({hands})")
         shot("5-played")
 
+        # Dragging a card puts it somewhere else in the hand; the rest slide over.
+        def hand_boxes():
+            decks_now = deck_ids()
+            found = regions(lambda r: r.get("frame") and r.get("w") == 64 and r.get("h") == 92 and r.get("drag")
+                            and r["id"] not in decks_now)
+            boxes = [(r["id"], page.locator(f'[data-id="{r["id"]}"]').first.bounding_box()) for r in found]
+            return sorted([b for b in boxes if b[1]], key=lambda b: b[1]["x"])
+
+        row = hand_boxes()
+        check(len(row) == 8, f"eight cards to drag ({len(row)})")
+        first_id, a = row[0]
+        z = row[-1][1]
+        x0, y0 = a["x"] + a["width"] / 2, a["y"] + a["height"] / 2
+        x1 = z["x"] + z["width"] / 2 + 10
+        page.mouse.move(x0, y0)
+        page.mouse.down()
+        for k in range(1, 21):
+            page.mouse.move(x0 + (x1 - x0) * k / 20, y0 - 30)
+            page.wait_for_timeout(16)
+        shot("5c-dragging")
+        page.mouse.up()
+        page.mouse.move(5, 5)
+        settle()
+        row = hand_boxes()
+        check(row and row[-1][0] == first_id, "dragging the first card past the last puts it last")
+        check(button("Play Hand") and not button("Play Hand").get("enabled"), "the drag picked no card")
+
         # The deck opens the Card Backs board.
         deck = [r for r in regions(lambda r: r.get("click") and r["id"] in deck_ids() and r.get("w") == 64)]
         check(len(deck) == 1, f"the deck shows a card back ({len(deck)})")

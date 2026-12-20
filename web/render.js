@@ -25,6 +25,7 @@
 .fd-t { font-family: var(--fd-font); line-height: 1.12; display: flex; flex-direction: column; justify-content: center; overflow-wrap: break-word; }
 .fd-hit { pointer-events: auto; }
 .fd-click { cursor: pointer; }
+.fd-drag { touch-action: none; }
 .fd-btn { transition: filter 80ms; }
 .fd-btn.fd-on:hover { filter: brightness(1.25); }
 .fd-btn.fd-on:active { filter: brightness(0.85); transform: translateY(1px); }
@@ -271,6 +272,7 @@
 				el.dataset.id = r.id;
 				el.classList.toggle("fd-hit", !!(r.click || r.hover));
 				el.classList.toggle("fd-click", !!r.click && r.enabled !== false);
+				el.classList.toggle("fd-drag", !!r.drag);
 			}
 
 			function drawBackdrop(r, rect, s, alpha) {
@@ -509,6 +511,47 @@
 			const id = idOf(ev.target);
 			if (id !== null && opts.onClick) opts.onClick(id, ev);
 		});
+
+		// Pressing, dragging and letting go, as the client reports them: a press on a frame, a drag
+		// once the pointer has moved a few pixels with the button down on a frame that takes one, and
+		// the release. The cursor goes in the window's own units, y up, like GetCursorPosition.
+		const DRAG_THRESHOLD = 4;
+		let press = null;
+		function cursor(ev) {
+			const box = stage.getBoundingClientRect();
+			const s = stage.offsetWidth ? box.width / stage.offsetWidth : 1;
+			if (opts.onCursor) opts.onCursor(ev.clientX / s, -ev.clientY / s);
+		}
+		stage.addEventListener("pointerdown", ev => {
+			if (ev.button !== 0) return;
+			const el = ev.target && ev.target.closest ? ev.target.closest(".fd-hit") : null;
+			if (!el) return;
+			const id = Number(el.dataset.id);
+			press = { id, x: ev.clientX, y: ev.clientY, drag: el.classList.contains("fd-drag"), dragging: false };
+			if (press.drag) ev.preventDefault(); // no text selection or native drag while dragging
+			cursor(ev);
+			if (opts.onPress) opts.onPress(id);
+		});
+		window.addEventListener("pointermove", ev => {
+			if (!press) return;
+			cursor(ev);
+			if (press.drag && !press.dragging && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) > DRAG_THRESHOLD) {
+				press.dragging = true;
+				if (opts.onDragStart) opts.onDragStart(press.id);
+			}
+		});
+		function release(ev) {
+			if (!press) return;
+			const p = press;
+			press = null;
+			if (ev && ev.clientX !== undefined) cursor(ev);
+			if (opts.onRelease) opts.onRelease(p.id);
+		}
+		window.addEventListener("pointerup", release);
+		window.addEventListener("pointercancel", release);
+		// A release in another window (Cmd-Tab or Alt-Tab mid-drag) never reaches this page.
+		window.addEventListener("blur", release);
+		document.addEventListener("visibilitychange", () => { if (document.hidden) release(); });
 
 		return { draw, warnings };
 	}

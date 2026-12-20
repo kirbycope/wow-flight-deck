@@ -41,6 +41,10 @@
 		onClick(id, ev) { input(() => B.click(id, ev.shiftKey)); },
 		onEnter(id) { input(() => B.enter(id)); },
 		onLeave(id) { input(() => B.leave(id)); },
+		onCursor(x, y) { input(() => B.cursor(x, y)); },
+		onPress(id) { input(() => B.press(id)); },
+		onDragStart(id) { input(() => B.dragStart(id)); },
+		onRelease(id) { input(() => B.release(id)); },
 	});
 
 	function fail(err) {
